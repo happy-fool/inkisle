@@ -1,0 +1,5294 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  Circle,
+  Diamond,
+  Eraser,
+  FolderPlus,
+  Hand,
+  Layers,
+  Lightbulb,
+  Link2,
+  MapPin,
+  Maximize2,
+  Minus,
+  MousePointer2,
+  Palette,
+  PenTool,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Square,
+  SquareDashedMousePointer,
+  Stamp,
+  Trash2,
+  Type,
+  Unlink,
+  User,
+  X,
+} from 'lucide-react';
+import {
+  INK_MODAL_ANIMATE,
+  INK_MODAL_EXIT,
+  INK_MODAL_INITIAL,
+  INK_MODAL_TRANSITION,
+} from '@/lib/motion';
+import { subscribeTouchBoardDrop } from '@/lib/touchBoardDrag';
+import { useBookStore } from '@/stores/bookStore';
+import {
+  COLOR_TOKEN_STYLES,
+  DEFAULT_CODEX_CATEGORIES,
+  resolveEntityCategory,
+  useCodexMetaStore,
+} from '@/stores/codexMetaStore';
+import {
+  EMPTY_INSPIRATION_BOARD,
+  flushInspirationBoardPersist,
+  INSPIRATION_COLORS,
+  INSPIRATION_STAMP_PRESETS,
+  makeInspirationScopeKey,
+  resolveInspirationColor,
+  useInspirationBoardStore,
+  type AnchorSide,
+  type InspirationCard,
+  type InspirationCardLink,
+  type InspirationColorToken,
+} from '@/stores/inspirationBoardStore';
+import { useUiStore } from '@/stores/uiStore';
+
+type InspirationTool =
+  | 'select'
+  | 'pan'
+  | 'marquee'
+  | 'card'
+  | 'pen'
+  | 'rect'
+  | 'ellipse'
+  | 'diamond'
+  | 'arrow'
+  | 'text'
+  | 'stamp'
+  | 'eraser';
+
+type CanvasObjKind = 'card' | 'shape' | 'arrow' | 'text' | 'stamp' | 'stroke';
+
+interface CanvasObjRef {
+  kind: CanvasObjKind;
+  id: string;
+}
+
+interface InspirationCanvasProps {
+  bookId: string;
+  boardId: string;
+  boardName: string;
+  backgroundColor: string;
+  gridMode: 'dots' | 'lines' | 'none';
+}
+
+const COLOR_KEYS: ReadonlyArray<InspirationColorToken> = [
+  'ink',
+  'char',
+  'loc',
+  'lore',
+  'fs',
+  'stage',
+];
+
+const SWATCH_STORAGE_KEY = 'inkisle_insp_swatches_v1';
+const WIDTH_PRESETS_STORAGE_KEY = 'inkisle_insp_widths_v1';
+const VIEWPORT_STORAGE_KEY = 'inkisle_insp_viewport_v1';
+const DEFAULT_VIEWPORT = { x: 60, y: 60, zoom: 1 };
+
+function readStoredViewport(scopeKey: string): { x: number; y: number; zoom: number } {
+  if (typeof window === 'undefined') return DEFAULT_VIEWPORT;
+  try {
+    const raw = window.localStorage.getItem(VIEWPORT_STORAGE_KEY);
+    if (!raw) return DEFAULT_VIEWPORT;
+    const map = JSON.parse(raw) as Record<
+      string,
+      { x?: unknown; y?: unknown; zoom?: unknown }
+    >;
+    const entry = map[scopeKey];
+    if (
+      entry &&
+      typeof entry.x === 'number' &&
+      Number.isFinite(entry.x) &&
+      typeof entry.y === 'number' &&
+      Number.isFinite(entry.y) &&
+      typeof entry.zoom === 'number' &&
+      Number.isFinite(entry.zoom) &&
+      entry.zoom >= 0.35 &&
+      entry.zoom <= 2
+    ) {
+      return { x: entry.x, y: entry.y, zoom: entry.zoom };
+    }
+    return DEFAULT_VIEWPORT;
+  } catch {
+    return DEFAULT_VIEWPORT;
+  }
+}
+
+function writeStoredViewport(
+  scopeKey: string,
+  vp: { x: number; y: number; zoom: number },
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(VIEWPORT_STORAGE_KEY);
+    const map = raw
+      ? (JSON.parse(raw) as Record<string, { x: number; y: number; zoom: number }>)
+      : {};
+    map[scopeKey] = {
+      x: Math.round(vp.x * 10) / 10,
+      y: Math.round(vp.y * 10) / 10,
+      zoom: Math.round(vp.zoom * 1000) / 1000,
+    };
+    window.localStorage.setItem(VIEWPORT_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+const DEFAULT_WIDTH_PRESETS: [number, number, number] = [1.5, 3, 5.5];
+const WIDTH_SLOT_LABELS: readonly [string, string, string] = ['细', '中', '粗'];
+
+interface ToolbarToolItem {
+  id: Exclude<InspirationTool, 'stamp'>;
+  label: string;
+  shortcut?: string;
+  Icon: typeof MousePointer2;
+}
+
+const TOOLBAR_GROUPS: ReadonlyArray<ReadonlyArray<ToolbarToolItem>> = [
+  [
+    { id: 'select', label: '选择', shortcut: '1', Icon: MousePointer2 },
+    { id: 'pan', label: '平移', shortcut: '2', Icon: Hand },
+    { id: 'marquee', label: '框选', shortcut: 'B', Icon: SquareDashedMousePointer },
+  ],
+  [
+    { id: 'card', label: '灵感卡', shortcut: '3', Icon: Lightbulb },
+    { id: 'pen', label: '画笔', shortcut: '4', Icon: PenTool },
+    { id: 'eraser', label: '橡皮擦', shortcut: '5', Icon: Eraser },
+  ],
+  [
+    { id: 'rect', label: '方框', shortcut: '6', Icon: Square },
+    { id: 'ellipse', label: '圆形', shortcut: '7', Icon: Circle },
+    { id: 'diamond', label: '菱形', shortcut: '8', Icon: Diamond },
+    { id: 'arrow', label: '箭头', shortcut: '9', Icon: ArrowUpRight },
+  ],
+  [{ id: 'text', label: '文字', shortcut: '0', Icon: Type }],
+];
+
+function isStyleRelevantTool(t: InspirationTool): boolean {
+  return (
+    t === 'pen' ||
+    t === 'rect' ||
+    t === 'ellipse' ||
+    t === 'diamond' ||
+    t === 'arrow' ||
+    t === 'card' ||
+    t === 'text' ||
+    t === 'stamp'
+  );
+}
+
+const TOOL_SHORTCUT_MAP: Record<string, InspirationTool> = {
+  '1': 'select',
+  '2': 'pan',
+  'b': 'marquee',
+  'B': 'marquee',
+  '3': 'card',
+  '4': 'pen',
+  '5': 'eraser',
+  '6': 'rect',
+  '7': 'ellipse',
+  '8': 'diamond',
+  '9': 'arrow',
+  '0': 'text',
+  '-': 'stamp',
+};
+
+function readStoredSwatches(): Partial<Record<InspirationColorToken, string>> {
+  try {
+    const raw = localStorage.getItem(SWATCH_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Partial<Record<InspirationColorToken, string>> = {};
+    for (const k of COLOR_KEYS) {
+      const v = parsed[k];
+      if (typeof v === 'string' && v.trim()) out[k] = v.trim();
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function readStoredWidthPresets(): [number, number, number] {
+  try {
+    const raw = localStorage.getItem(WIDTH_PRESETS_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_WIDTH_PRESETS] as [number, number, number];
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 3 &&
+      parsed.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0.5 && n <= 16)
+    ) {
+      return [parsed[0], parsed[1], parsed[2]];
+    }
+    return [...DEFAULT_WIDTH_PRESETS] as [number, number, number];
+  } catch {
+    return [...DEFAULT_WIDTH_PRESETS] as [number, number, number];
+  }
+}
+
+function mapCodexTokenToInspiration(token: string): InspirationColorToken {
+  if (
+    token === 'char' ||
+    token === 'loc' ||
+    token === 'lore' ||
+    token === 'fs' ||
+    token === 'stage'
+  ) {
+    return token;
+  }
+  return 'stage';
+}
+
+const ANCHOR_SIDES: ReadonlyArray<AnchorSide> = ['top', 'right', 'bottom', 'left'];
+
+function objKey(ref: CanvasObjRef): string {
+  return `${ref.kind}:${ref.id}`;
+}
+
+function getCardAnchorPos(
+  card: InspirationCard,
+  side: AnchorSide,
+): { x: number; y: number } {
+  if (side === 'top') return { x: card.x + card.width / 2, y: card.y };
+  if (side === 'bottom') {
+    return { x: card.x + card.width / 2, y: card.y + card.height };
+  }
+  if (side === 'left') return { x: card.x, y: card.y + card.height / 2 };
+  return { x: card.x + card.width, y: card.y + card.height / 2 };
+}
+
+function getAnchorNormal(side: AnchorSide): { dx: number; dy: number } {
+  if (side === 'top') return { dx: 0, dy: -1 };
+  if (side === 'bottom') return { dx: 0, dy: 1 };
+  if (side === 'left') return { dx: -1, dy: 0 };
+  return { dx: 1, dy: 0 };
+}
+
+function pickNearestAnchor(
+  card: InspirationCard,
+  px: number,
+  py: number,
+): AnchorSide {
+  let best: AnchorSide = 'left';
+  let bestDist = Infinity;
+  for (const side of ANCHOR_SIDES) {
+    const pos = getCardAnchorPos(card, side);
+    const d = Math.hypot(px - pos.x, py - pos.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = side;
+    }
+  }
+  return best;
+}
+
+function buildDirectionalBezier(
+  sx: number,
+  sy: number,
+  sSide: AnchorSide,
+  tx: number,
+  ty: number,
+  tSide: AnchorSide,
+): { path: string; midX: number; midY: number; c1x: number; c1y: number; c2x: number; c2y: number } {
+  const dist = Math.hypot(tx - sx, ty - sy);
+  const offset = Math.max(44, Math.min(180, dist * 0.42));
+  const sn = getAnchorNormal(sSide);
+  const tn = getAnchorNormal(tSide);
+  const c1x = sx + sn.dx * offset;
+  const c1y = sy + sn.dy * offset;
+  const c2x = tx + tn.dx * offset;
+  const c2y = ty + tn.dy * offset;
+  // 三次贝塞尔 t=0.5 处的精确中点
+  const midX = 0.125 * sx + 0.375 * c1x + 0.375 * c2x + 0.125 * tx;
+  const midY = 0.125 * sy + 0.375 * c1y + 0.375 * c2y + 0.125 * ty;
+  return {
+    path: `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${tx.toFixed(1)} ${ty.toFixed(1)}`,
+    midX,
+    midY,
+    c1x,
+    c1y,
+    c2x,
+    c2y,
+  };
+}
+
+function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0]!.x} ${points[0]!.y}`;
+  let d = `M ${points[0]!.x.toFixed(1)} ${points[0]!.y.toFixed(1)}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const midX = (points[i]!.x + points[i + 1]!.x) / 2;
+    const midY = (points[i]!.y + points[i + 1]!.y) / 2;
+    d += ` Q ${points[i]!.x.toFixed(1)} ${points[i]!.y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
+  }
+  const last = points[points.length - 1]!;
+  d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+  return d;
+}
+
+function buildArrowHeadPath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  size = 13,
+): string {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const a1 = angle - Math.PI / 6.8;
+  const a2 = angle + Math.PI / 6.8;
+  const p1x = x2 - size * Math.cos(a1);
+  const p1y = y2 - size * Math.sin(a1);
+  const p2x = x2 - size * Math.cos(a2);
+  const p2y = y2 - size * Math.sin(a2);
+  const notch = size * 0.72;
+  const nx = x2 - notch * Math.cos(angle);
+  const ny = y2 - notch * Math.sin(angle);
+  return `M ${p1x.toFixed(1)} ${p1y.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)} L ${p2x.toFixed(1)} ${p2y.toFixed(1)} L ${nx.toFixed(1)} ${ny.toFixed(1)} Z`;
+}
+
+function shortenArrowLine(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  headSize: number,
+  arrowMode: 'end' | 'start' | 'both' | 'none',
+): { lx1: number; ly1: number; lx2: number; ly2: number } {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return { lx1: x1, ly1: y1, lx2: x2, ly2: y2 };
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const hasStart = arrowMode === 'start' || arrowMode === 'both';
+  const hasEnd = arrowMode === 'end' || arrowMode === 'both';
+  const maxInset = hasStart && hasEnd ? dist * 0.42 : dist * 0.65;
+  const inset = Math.min(maxInset, headSize * 0.68);
+  return {
+    lx1: hasStart ? x1 + ux * inset : x1,
+    ly1: hasStart ? y1 + uy * inset : y1,
+    lx2: hasEnd ? x2 - ux * inset : x2,
+    ly2: hasEnd ? y2 - uy * inset : y2,
+  };
+}
+
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+export function InspirationCanvas({
+  bookId,
+  boardId,
+  boardName,
+  backgroundColor,
+  gridMode,
+}: InspirationCanvasProps) {
+  const scopeKey = makeInspirationScopeKey(bookId, boardId);
+  const byScopeKey = useInspirationBoardStore((s) => s.byScopeKey);
+  const addCard = useInspirationBoardStore((s) => s.addCard);
+  const updateCard = useInspirationBoardStore((s) => s.updateCard);
+  const deleteCard = useInspirationBoardStore((s) => s.deleteCard);
+  const addLink = useInspirationBoardStore((s) => s.addLink);
+  const updateLink = useInspirationBoardStore((s) => s.updateLink);
+  const deleteLink = useInspirationBoardStore((s) => s.deleteLink);
+  const addStroke = useInspirationBoardStore((s) => s.addStroke);
+  const updateStroke = useInspirationBoardStore((s) => s.updateStroke);
+  const deleteStroke = useInspirationBoardStore((s) => s.deleteStroke);
+  const addShape = useInspirationBoardStore((s) => s.addShape);
+  const updateShape = useInspirationBoardStore((s) => s.updateShape);
+  const deleteShape = useInspirationBoardStore((s) => s.deleteShape);
+  const addArrow = useInspirationBoardStore((s) => s.addArrow);
+  const updateArrow = useInspirationBoardStore((s) => s.updateArrow);
+  const deleteArrow = useInspirationBoardStore((s) => s.deleteArrow);
+  const addText = useInspirationBoardStore((s) => s.addText);
+  const updateText = useInspirationBoardStore((s) => s.updateText);
+  const deleteText = useInspirationBoardStore((s) => s.deleteText);
+  const addStamp = useInspirationBoardStore((s) => s.addStamp);
+  const updateStamp = useInspirationBoardStore((s) => s.updateStamp);
+  const deleteStamp = useInspirationBoardStore((s) => s.deleteStamp);
+  const addGroup = useInspirationBoardStore((s) => s.addGroup);
+  const updateGroup = useInspirationBoardStore((s) => s.updateGroup);
+  const deleteGroup = useInspirationBoardStore((s) => s.deleteGroup);
+  const batchTranslate = useInspirationBoardStore((s) => s.batchTranslate);
+
+  const entities = useBookStore((s) => s.entities);
+  const foreshadowings = useBookStore((s) => s.foreshadowings);
+  const codexMetaByBook = useCodexMetaStore((s) => s.byBookId);
+  const codexMeta = codexMetaByBook[bookId];
+  const bookCategories = codexMeta?.categories ?? DEFAULT_CODEX_CATEGORIES;
+  const itemIconMap = codexMeta?.itemIconMap ?? {};
+  const entityImageMap = codexMeta?.entityImageMap ?? {};
+  const showToast = useUiStore((s) => s.showToast);
+
+  const data = useMemo(
+    () => byScopeKey[scopeKey] ?? EMPTY_INSPIRATION_BOARD,
+    [byScopeKey, scopeKey],
+  );
+
+  const entityMap = useMemo(
+    () => new Map(entities.map((e) => [e.id, e])),
+    [entities],
+  );
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const swatchColorInputRef = useRef<HTMLInputElement | null>(null);
+  const editingSwatchCtxRef = useRef<{
+    token: InspirationColorToken;
+    targetObj?: CanvasObjRef | { kind: 'group'; id: string };
+  } | null>(null);
+  const initialVp = useMemo(() => readStoredViewport(scopeKey), [scopeKey]);
+  const [pan, setPan] = useState<{ x: number; y: number }>(() => ({
+    x: initialVp.x,
+    y: initialVp.y,
+  }));
+  const [zoom, setZoom] = useState<number>(() => initialVp.zoom);
+  const latestViewportRef = useRef<{
+    scopeKey: string;
+    x: number;
+    y: number;
+    zoom: number;
+  }>({
+    scopeKey,
+    x: initialVp.x,
+    y: initialVp.y,
+    zoom: initialVp.zoom,
+  });
+  const loadedScopeKeyRef = useRef<string>(scopeKey);
+
+  // 切换不同灵感白板时：先落盘旧白板位置，再恢复目标白板上次浏览位置
+  useEffect(() => {
+    if (loadedScopeKeyRef.current === scopeKey) return;
+    writeStoredViewport(loadedScopeKeyRef.current, latestViewportRef.current);
+    const nextVp = readStoredViewport(scopeKey);
+    loadedScopeKeyRef.current = scopeKey;
+    latestViewportRef.current = {
+      scopeKey,
+      x: nextVp.x,
+      y: nextVp.y,
+      zoom: nextVp.zoom,
+    };
+    setPan({ x: nextVp.x, y: nextVp.y });
+    setZoom(nextVp.zoom);
+  }, [scopeKey]);
+
+  // 视角平移/缩放防抖持久化，切回白板或重启应用无缝回到上次位置
+  useEffect(() => {
+    latestViewportRef.current = { scopeKey, x: pan.x, y: pan.y, zoom };
+    const timer = window.setTimeout(() => {
+      writeStoredViewport(scopeKey, { x: pan.x, y: pan.y, zoom });
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [scopeKey, pan.x, pan.y, zoom]);
+
+  useEffect(() => {
+    return () => {
+      const vp = latestViewportRef.current;
+      writeStoredViewport(vp.scopeKey, vp);
+    };
+  }, []);
+  const [tool, setTool] = useState<InspirationTool>('select');
+  const [colorToken, setColorToken] = useState<InspirationColorToken>('stage');
+  const [swatchColors, setSwatchColors] = useState<
+    Partial<Record<InspirationColorToken, string>>
+  >(() => readStoredSwatches());
+  const [editingSwatchCtx, setEditingSwatchCtx] = useState<{
+    token: InspirationColorToken;
+    targetObj?: CanvasObjRef | { kind: 'group'; id: string };
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const [widthPresets, setWidthPresets] = useState<[number, number, number]>(
+    () => readStoredWidthPresets(),
+  );
+  const [activeWidthSlot, setActiveWidthSlot] = useState<0 | 1 | 2>(1);
+  const [editingWidthPopover, setEditingWidthPopover] = useState<{
+    slot: 0 | 1 | 2;
+    x: number;
+    y: number;
+    applyToObj?: CanvasObjRef;
+  } | null>(null);
+
+  const customColor = swatchColors[colorToken] ?? '';
+  const strokeWidth = widthPresets[activeWidthSlot];
+
+  const [dashedMode, setDashedMode] = useState(false);
+  const [filledShape, setFilledShape] = useState(true);
+  const [styleDockOpen, setStyleDockOpen] = useState(false);
+  const [activeStampId, setActiveStampId] = useState<string>(
+    INSPIRATION_STAMP_PRESETS[0]!.id,
+  );
+  const [stampMenuOpen, setStampMenuOpen] = useState(false);
+
+  const selectTool = useCallback((nextTool: InspirationTool) => {
+    setTool(nextTool);
+    setStyleDockOpen(isStyleRelevantTool(nextTool));
+    setStampMenuOpen(nextTool === 'stamp');
+    setContextMenu(null);
+    setEditingWidthPopover(null);
+  }, []);
+  const [isDragOver, setIsDragOver] = useState(false);
+  // 触控笔优化模式：自动识别手写笔防误触（笔绘 / 手指平移缩放 / 笔尾橡皮擦 / 高频采样压感）
+  const [stylusMode, setStylusMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('inkisle_stylus_mode_v1') === '1';
+  });
+  // 可选：选中画布单个元素后，自动在鼠标/触点旁展开样式编辑浮窗
+  const [autoOpenInspector, setAutoOpenInspector] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('inkisle_insp_auto_inspector_v1') === '1';
+  });
+  const pendingInspectorClickRef = useRef<{ x: number; y: number } | null>(null);
+  const stylusAutoNotifiedRef = useRef(false);
+  const stylusPressureSumRef = useRef<{ sum: number; count: number }>({
+    sum: 0,
+    count: 0,
+  });
+  const moveRafRef = useRef<number | null>(null);
+  const pendingDragActionRef = useRef<(() => void) | null>(null);
+
+  const toggleStylusMode = useCallback(
+    (force?: boolean) => {
+      setStylusMode((prev) => {
+        const next = force !== undefined ? force : !prev;
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('inkisle_stylus_mode_v1', next ? '1' : '0');
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const toggleAutoOpenInspector = useCallback((force?: boolean) => {
+    setAutoOpenInspector((prev) => {
+      const next = force !== undefined ? force : !prev;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(
+          'inkisle_insp_auto_inspector_v1',
+          next ? '1' : '0',
+        );
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (moveRafRef.current !== null) {
+        cancelAnimationFrame(moveRafRef.current);
+        moveRafRef.current = null;
+      }
+      flushInspirationBoardPersist();
+    };
+  }, []);
+
+  // 鼠标旁单选修改框锚点（屏幕坐标）
+  const [inspectorAnchor, setInspectorAnchor] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [isDraggingCanvasItem, setIsDraggingCanvasItem] = useState(false);
+
+  // 全要素统一多选集合（卡片 / 图形 / 箭头 / 文字 / 图章 / 笔触）
+  const [selectedItems, setSelectedItems] = useState<CanvasObjRef[]>([]);
+  const [selectionBox, setSelectionBox] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [editingShapeId, setEditingShapeId] = useState<string | null>(null);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const [editingStampId, setEditingStampId] = useState<string | null>(null);
+  const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
+
+  // 关联设定弹窗目标卡片与分类筛选
+  const [linkEntityCardId, setLinkEntityCardId] = useState<string | null>(null);
+  const [entitySearch, setEntitySearch] = useState('');
+  const [entityCategoryFilter, setEntityCategoryFilter] = useState<string>('all');
+
+  // 右键菜单
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    target:
+      | { kind: CanvasObjKind; id: string }
+      | { kind: 'group'; id: string }
+      | { kind: 'link'; id: string };
+    label: string;
+  } | null>(null);
+
+  // 正在绘制中的临时图形/画笔/连线预览
+  const [draftStroke, setDraftStroke] = useState<Array<{ x: number; y: number }>>(
+    [],
+  );
+  const [draftBox, setDraftBox] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+  const [connectingFrom, setConnectingFrom] = useState<{
+    cardId: string;
+    side: AnchorSide;
+    x: number;
+    y: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
+
+  // 卡片缩放中间态（虚化原卡片 + 虚线预览新边框，零闪屏）
+  const [resizingCard, setResizingCard] = useState<{
+    cardId: string;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const erasingActiveRef = useRef(false);
+
+  const dragStateRef = useRef<{
+    kind:
+      | 'pan'
+      | 'multi'
+      | 'group'
+      | 'resize-card'
+      | 'resize-shape'
+      | 'arrow-start'
+      | 'arrow-end';
+    id?: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    origW?: number;
+    origH?: number;
+    multiOrigins?: {
+      cards: Array<{ id: string; x: number; y: number }>;
+      shapes: Array<{ id: string; x: number; y: number }>;
+      arrows: Array<{ id: string; x1: number; y1: number; x2: number; y2: number }>;
+      texts: Array<{ id: string; x: number; y: number }>;
+      stamps: Array<{ id: string; x: number; y: number }>;
+      strokes: Array<{ id: string; points: Array<{ x: number; y: number }> }>;
+    };
+  } | null>(null);
+
+  const selectedKeySet = useMemo(
+    () => new Set(selectedItems.map(objKey)),
+    [selectedItems],
+  );
+  const singleSelected: CanvasObjRef | null =
+    selectedItems.length === 1 ? selectedItems[0]! : null;
+
+  const activeColorStyle = useMemo(
+    () => resolveInspirationColor(colorToken, customColor || undefined),
+    [colorToken, customColor],
+  );
+
+  const screenToCanvas = useCallback(
+    (clientX: number, clientY: number) => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return { x: 0, y: 0 };
+      return {
+        x: (clientX - rect.left - pan.x) / zoom,
+        y: (clientY - rect.top - pan.y) / zoom,
+      };
+    },
+    [pan, zoom],
+  );
+
+  const deleteObjRef = useCallback(
+    (ref: CanvasObjRef) => {
+      if (ref.kind === 'card') deleteCard(scopeKey, ref.id);
+      else if (ref.kind === 'shape') deleteShape(scopeKey, ref.id);
+      else if (ref.kind === 'arrow') deleteArrow(scopeKey, ref.id);
+      else if (ref.kind === 'text') deleteText(scopeKey, ref.id);
+      else if (ref.kind === 'stamp') deleteStamp(scopeKey, ref.id);
+      else if (ref.kind === 'stroke') deleteStroke(scopeKey, ref.id);
+    },
+    [
+      scopeKey,
+      deleteCard,
+      deleteShape,
+      deleteArrow,
+      deleteText,
+      deleteStamp,
+      deleteStroke,
+    ],
+  );
+
+  // 橡皮擦命中检测（划过或点中即擦除笔触、图形、箭头、文字、图章、卡片连线）
+  const eraseAtPoint = useCallback(
+    (pt: { x: number; y: number }) => {
+      const hitRadius = 16 / zoom;
+      for (const st of data.strokes) {
+        for (let i = 0; i < st.points.length - 1; i += 1) {
+          const p1 = st.points[i]!;
+          const p2 = st.points[i + 1]!;
+          if (pointToSegmentDist(pt.x, pt.y, p1.x, p1.y, p2.x, p2.y) <= hitRadius) {
+            deleteStroke(scopeKey, st.id);
+            return;
+          }
+        }
+      }
+      for (const ar of data.arrows) {
+        if (pointToSegmentDist(pt.x, pt.y, ar.x1, ar.y1, ar.x2, ar.y2) <= hitRadius) {
+          deleteArrow(scopeKey, ar.id);
+          return;
+        }
+      }
+      for (const tx of data.texts) {
+        const w = Math.max(60, tx.text.length * tx.fontSize * 0.72);
+        const h = tx.fontSize * 1.6;
+        if (pt.x >= tx.x && pt.x <= tx.x + w && pt.y >= tx.y && pt.y <= tx.y + h) {
+          deleteText(scopeKey, tx.id);
+          return;
+        }
+      }
+      for (const stp of data.stamps) {
+        const sc = stp.scale ?? 1;
+        const w = (stp.label.length * 14 + 44) * sc;
+        const h = 34 * sc;
+        if (
+          pt.x >= stp.x &&
+          pt.x <= stp.x + w &&
+          pt.y >= stp.y &&
+          pt.y <= stp.y + h
+        ) {
+          deleteStamp(scopeKey, stp.id);
+          return;
+        }
+      }
+      for (const sh of data.shapes) {
+        if (
+          pt.x >= sh.x &&
+          pt.x <= sh.x + sh.width &&
+          pt.y >= sh.y &&
+          pt.y <= sh.y + sh.height
+        ) {
+          deleteShape(scopeKey, sh.id);
+          return;
+        }
+      }
+      for (const lk of data.links) {
+        const src = data.cards.find((c) => c.id === lk.sourceCardId);
+        const tgt = data.cards.find((c) => c.id === lk.targetCardId);
+        if (!src || !tgt) continue;
+        const sp = getCardAnchorPos(src, lk.sourceHandle ?? 'right');
+        const tp = getCardAnchorPos(tgt, lk.targetHandle ?? 'left');
+        if (pointToSegmentDist(pt.x, pt.y, sp.x, sp.y, tp.x, tp.y) <= hitRadius) {
+          deleteLink(scopeKey, lk.id);
+          return;
+        }
+      }
+    },
+    [
+      data,
+      zoom,
+      scopeKey,
+      deleteStroke,
+      deleteArrow,
+      deleteText,
+      deleteStamp,
+      deleteShape,
+      deleteLink,
+    ],
+  );
+
+  const snapshotMultiOrigins = useCallback(
+    (refs: CanvasObjRef[]) => {
+      const set = new Set(refs.map(objKey));
+      return {
+        cards: data.cards
+          .filter((c) => set.has(`card:${c.id}`))
+          .map((c) => ({ id: c.id, x: c.x, y: c.y })),
+        shapes: data.shapes
+          .filter((s) => set.has(`shape:${s.id}`))
+          .map((s) => ({ id: s.id, x: s.x, y: s.y })),
+        arrows: data.arrows
+          .filter((a) => set.has(`arrow:${a.id}`))
+          .map((a) => ({ id: a.id, x1: a.x1, y1: a.y1, x2: a.x2, y2: a.y2 })),
+        texts: data.texts
+          .filter((t) => set.has(`text:${t.id}`))
+          .map((t) => ({ id: t.id, x: t.x, y: t.y })),
+        stamps: data.stamps
+          .filter((s) => set.has(`stamp:${s.id}`))
+          .map((s) => ({ id: s.id, x: s.x, y: s.y })),
+        strokes: data.strokes
+          .filter((s) => set.has(`stroke:${s.id}`))
+          .map((s) => ({
+            id: s.id,
+            points: s.points.map((p) => ({ x: p.x, y: p.y })),
+          })),
+      };
+    },
+    [data],
+  );
+
+  const getObjectBounds = useCallback(
+    (ref: CanvasObjRef): { x: number; y: number; w: number; h: number } | null => {
+      if (ref.kind === 'card') {
+        const c = data.cards.find((x) => x.id === ref.id);
+        return c ? { x: c.x, y: c.y, w: c.width, h: c.height } : null;
+      }
+      if (ref.kind === 'shape') {
+        const s = data.shapes.find((x) => x.id === ref.id);
+        return s ? { x: s.x, y: s.y, w: s.width, h: s.height } : null;
+      }
+      if (ref.kind === 'arrow') {
+        const a = data.arrows.find((x) => x.id === ref.id);
+        if (!a) return null;
+        const minX = Math.min(a.x1, a.x2);
+        const minY = Math.min(a.y1, a.y2);
+        return {
+          x: minX,
+          y: minY,
+          w: Math.max(24, Math.abs(a.x2 - a.x1)),
+          h: Math.max(24, Math.abs(a.y2 - a.y1)),
+        };
+      }
+      if (ref.kind === 'text') {
+        const t = data.texts.find((x) => x.id === ref.id);
+        if (!t) return null;
+        return {
+          x: t.x,
+          y: t.y,
+          w: Math.max(72, t.text.length * t.fontSize * 0.72),
+          h: t.fontSize * 1.6,
+        };
+      }
+      if (ref.kind === 'stamp') {
+        const s = data.stamps.find((x) => x.id === ref.id);
+        if (!s) return null;
+        const sc = s.scale ?? 1;
+        return {
+          x: s.x,
+          y: s.y,
+          w: (s.label.length * 14 + 48) * sc,
+          h: 34 * sc,
+        };
+      }
+      if (ref.kind === 'stroke') {
+        const s = data.strokes.find((x) => x.id === ref.id);
+        if (!s || s.points.length === 0) return null;
+        const xs = s.points.map((p) => p.x);
+        const ys = s.points.map((p) => p.y);
+        const minX = Math.min(...xs);
+        const minY = Math.min(...ys);
+        return {
+          x: minX,
+          y: minY,
+          w: Math.max(20, Math.max(...xs) - minX),
+          h: Math.max(20, Math.max(...ys) - minY),
+        };
+      }
+      return null;
+    },
+    [data],
+  );
+
+  const updateSwatchColor = useCallback(
+    (tk: InspirationColorToken, hex: string | null) => {
+      setSwatchColors((prev) => {
+        const next = { ...prev };
+        if (hex) next[tk] = hex;
+        else delete next[tk];
+        try {
+          localStorage.setItem(SWATCH_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const updateWidthPreset = useCallback((slot: 0 | 1 | 2, val: number) => {
+    const clamped = Math.round(Math.min(16, Math.max(0.5, val)) * 2) / 2;
+    setWidthPresets((prev) => {
+      const next: [number, number, number] = [prev[0], prev[1], prev[2]];
+      next[slot] = clamped;
+      try {
+        localStorage.setItem(WIDTH_PRESETS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const applyColorToObj = useCallback(
+    (
+      target: CanvasObjRef | { kind: 'group'; id: string },
+      tk: InspirationColorToken,
+      customHex?: string,
+    ) => {
+      const patch = { colorToken: tk, customColor: customHex || undefined };
+      if (target.kind === 'card') updateCard(scopeKey, target.id, patch);
+      else if (target.kind === 'shape') updateShape(scopeKey, target.id, patch);
+      else if (target.kind === 'arrow') updateArrow(scopeKey, target.id, patch);
+      else if (target.kind === 'text') updateText(scopeKey, target.id, patch);
+      else if (target.kind === 'stamp') updateStamp(scopeKey, target.id, patch);
+      else if (target.kind === 'stroke') updateStroke(scopeKey, target.id, patch);
+      else if (target.kind === 'group') updateGroup(scopeKey, target.id, patch);
+    },
+    [
+      scopeKey,
+      updateCard,
+      updateShape,
+      updateArrow,
+      updateText,
+      updateStamp,
+      updateStroke,
+      updateGroup,
+    ],
+  );
+
+  const applyWidthToObj = useCallback(
+    (target: CanvasObjRef, width: number) => {
+      if (target.kind === 'shape') {
+        updateShape(scopeKey, target.id, { strokeWidth: width });
+      } else if (target.kind === 'arrow') {
+        updateArrow(scopeKey, target.id, { strokeWidth: width });
+      } else if (target.kind === 'stroke') {
+        updateStroke(scopeKey, target.id, { strokeWidth: width });
+      }
+    },
+    [scopeKey, updateShape, updateArrow, updateStroke],
+  );
+
+  const openSwatchCustomizer = (
+    e: React.MouseEvent,
+    tk: InspirationColorToken,
+    targetObj?: CanvasObjRef | { kind: 'group'; id: string },
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.shiftKey) {
+      updateSwatchColor(tk, null);
+      if (targetObj) applyColorToObj(targetObj, tk, undefined);
+      else setColorToken(tk);
+      showToast(`已恢复「${INSPIRATION_COLORS[tk].label}」默认莫兰迪色`);
+      return;
+    }
+    setEditingWidthPopover(null);
+    editingSwatchCtxRef.current = { token: tk, targetObj };
+    setEditingSwatchCtx({
+      token: tk,
+      targetObj,
+      x: e.clientX,
+      y: e.clientY,
+    });
+    const inp = swatchColorInputRef.current;
+    if (inp) {
+      inp.style.left = `${e.clientX}px`;
+      inp.style.top = `${e.clientY}px`;
+      if (swatchColors[tk]) {
+        inp.value = swatchColors[tk];
+      }
+      inp.click();
+    }
+  };
+
+  // 关闭右键菜单与粗细自定义弹框
+  useEffect(() => {
+    if (!contextMenu && !editingWidthPopover) return;
+    const close = () => {
+      setContextMenu(null);
+      setEditingWidthPopover(null);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [contextMenu, editingWidthPopover]);
+
+  // 键盘快捷键：1~0 & - 切换工具 + Delete 删除 + Esc 取消
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) {
+        return;
+      }
+      if (linkEntityCardId || editingLinkId) return;
+
+      if (e.key === 'Escape') {
+        selectTool('select');
+        setSelectedItems([]);
+        setInspectorAnchor(null);
+        setSelectionBox(null);
+        setConnectingFrom(null);
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedItems.length > 0) {
+        e.preventDefault();
+        for (const item of selectedItems) {
+          deleteObjRef(item);
+        }
+        setSelectedItems([]);
+        setInspectorAnchor(null);
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const mapped = TOOL_SHORTCUT_MAP[e.key];
+        if (mapped) {
+          e.preventDefault();
+          selectTool(mapped);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedItems, deleteObjRef, linkEntityCardId, editingLinkId, selectTool]);
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const factor = e.deltaY < 0 ? 1.08 : 0.92;
+    const nextZoom = Math.min(2, Math.max(0.35, zoom * factor));
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const ratio = nextZoom / zoom;
+    setPan({
+      x: mx - (mx - pan.x) * ratio,
+      y: my - (my - pan.y) * ratio,
+    });
+    setZoom(nextZoom);
+  };
+
+  const handleObjectPointerDown = (
+    e: React.PointerEvent,
+    ref: CanvasObjRef,
+    isCurrentlyEditing = false,
+  ) => {
+    if (e.button === 2) return;
+    if (tool === 'eraser') {
+      e.stopPropagation();
+      deleteObjRef(ref);
+      return;
+    }
+    if (tool !== 'select') return;
+    e.stopPropagation();
+    setContextMenu(null);
+
+    if (e.ctrlKey || e.metaKey) {
+      const k = objKey(ref);
+      setSelectedItems((prev) =>
+        prev.some((x) => objKey(x) === k)
+          ? prev.filter((x) => objKey(x) !== k)
+          : [...prev, ref],
+      );
+      setInspectorAnchor(null);
+      return;
+    }
+
+    const alreadySelected = selectedKeySet.has(objKey(ref));
+    const activeGroup = alreadySelected ? selectedItems : [ref];
+    if (!alreadySelected) {
+      setSelectedItems([ref]);
+    }
+    setInspectorAnchor(null);
+    if (!isCurrentlyEditing) {
+      pendingInspectorClickRef.current =
+        activeGroup.length === 1 ? { x: e.clientX, y: e.clientY } : null;
+      dragStateRef.current = {
+        kind: 'multi',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origX: 0,
+        origY: 0,
+        multiOrigins: snapshotMultiOrigins(activeGroup),
+      };
+    } else {
+      pendingInspectorClickRef.current = null;
+    }
+  };
+
+  // 平板双指缩放与双指平移指针池
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map(),
+  );
+  const pinchStateRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    startPanX: number;
+    startPanY: number;
+    startMidX: number;
+    startMidY: number;
+  } | null>(null);
+
+  const handleCanvasPointerDown = (e: React.PointerEvent) => {
+    setContextMenu(null);
+    setEditingWidthPopover(null);
+    if (e.button === 2) return;
+
+    // 跟踪多指触控：双指按下立即切入捏合缩放 + 双指平移，自动取消误触的绘制/框选
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const p1 = pts[0]!;
+      const p2 = pts[1]!;
+      const dist = Math.max(12, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      pinchStateRef.current = {
+        startDist: dist,
+        startZoom: zoom,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        startMidX: (p1.x + p2.x) / 2,
+        startMidY: (p1.y + p2.y) / 2,
+      };
+      dragStateRef.current = null;
+      erasingActiveRef.current = false;
+      setDraftStroke([]);
+      setDraftBox(null);
+      setSelectionBox(null);
+      return;
+    }
+    if (activePointersRef.current.size > 2) {
+      return;
+    }
+
+    if (e.button === 1 || tool === 'pan') {
+      dragStateRef.current = {
+        kind: 'pan',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origX: pan.x,
+        origY: pan.y,
+      };
+      return;
+    }
+
+    // 触控笔自动识别与防误触：
+    // 1) 首次检测到手写笔（S-Pen / M-Pencil / Apple Pencil）自动开启触控笔优化模式
+    // 2) 手写笔侧键/笔尾橡皮擦（button === 5 或 buttons === 32）无需切工具直接擦除
+    // 3) 触控笔模式下，在画笔/图形/箭头/橡皮工具时，手指（touch）自动改为平移画布，彻底杜绝掌压误触
+    if (e.pointerType === 'pen' && !stylusMode && !stylusAutoNotifiedRef.current) {
+      stylusAutoNotifiedRef.current = true;
+      toggleStylusMode(true);
+      showToast('已检测到触控笔，自动开启「触控笔优化」（笔绘 + 手指平移防误触）');
+    }
+
+    const pt = screenToCanvas(e.clientX, e.clientY);
+
+    if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) {
+      erasingActiveRef.current = true;
+      eraseAtPoint(pt);
+      return;
+    }
+
+    const isDrawLikeTool =
+      tool === 'pen' ||
+      tool === 'rect' ||
+      tool === 'ellipse' ||
+      tool === 'diamond' ||
+      tool === 'arrow' ||
+      tool === 'eraser';
+    if (stylusMode && e.pointerType === 'touch' && isDrawLikeTool) {
+      dragStateRef.current = {
+        kind: 'pan',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origX: pan.x,
+        origY: pan.y,
+      };
+      return;
+    }
+
+    if (tool === 'eraser') {
+      erasingActiveRef.current = true;
+      eraseAtPoint(pt);
+      return;
+    }
+
+    if (tool === 'card') {
+      const created = addCard(scopeKey, {
+        x: pt.x - 118,
+        y: pt.y - 68,
+        colorToken,
+        customColor: customColor || undefined,
+      });
+      setSelectedItems([{ kind: 'card', id: created.id }]);
+      setInspectorAnchor(null);
+      setEditingCardId(created.id);
+      selectTool('select');
+      return;
+    }
+
+    if (tool === 'text') {
+      const created = addText(scopeKey, {
+        x: pt.x,
+        y: pt.y,
+        text: '自由文字标注',
+        fontSize: 16,
+        colorToken,
+        customColor: customColor || undefined,
+      });
+      setSelectedItems([{ kind: 'text', id: created.id }]);
+      setInspectorAnchor(null);
+      setEditingTextId(created.id);
+      selectTool('select');
+      return;
+    }
+
+    if (tool === 'stamp') {
+      const preset =
+        INSPIRATION_STAMP_PRESETS.find((s) => s.id === activeStampId) ??
+        INSPIRATION_STAMP_PRESETS[0]!;
+      const created = addStamp(scopeKey, {
+        x: pt.x - 42,
+        y: pt.y - 18,
+        emoji: preset.emoji,
+        label: preset.label,
+        colorToken: customColor ? colorToken : preset.colorToken,
+        customColor: customColor || undefined,
+        scale: 1,
+      });
+      setSelectedItems([{ kind: 'stamp', id: created.id }]);
+      setInspectorAnchor(null);
+      selectTool('select');
+      return;
+    }
+
+    if (tool === 'pen') {
+      stylusPressureSumRef.current =
+        e.pointerType === 'pen' && e.pressure > 0
+          ? { sum: e.pressure, count: 1 }
+          : { sum: 0, count: 0 };
+      setDraftStroke([pt]);
+      return;
+    }
+
+    if (
+      tool === 'rect' ||
+      tool === 'ellipse' ||
+      tool === 'diamond' ||
+      tool === 'arrow'
+    ) {
+      setDraftBox({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
+      return;
+    }
+
+    // 框选工具 或 Ctrl/Cmd + 拖动：框选画布所有元素（触屏平板无需键盘即可框选）
+    if (tool === 'marquee' || e.ctrlKey || e.metaKey) {
+      setEditingCardId(null);
+      setEditingTextId(null);
+      setEditingShapeId(null);
+      setEditingStampId(null);
+      setInspectorAnchor(null);
+      setSelectionBox({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
+      return;
+    }
+
+    // select 模式点空白：清空选中，拖动画布平移
+    setSelectedItems([]);
+    setInspectorAnchor(null);
+    setEditingCardId(null);
+    setEditingGroupId(null);
+    setEditingTextId(null);
+    setEditingShapeId(null);
+    setEditingStampId(null);
+    setStampMenuOpen(false);
+    dragStateRef.current = {
+      kind: 'pan',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: pan.x,
+      origY: pan.y,
+    };
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activePointersRef.current.size >= 2 && pinchStateRef.current) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const pts = Array.from(activePointersRef.current.values());
+      const p1 = pts[0]!;
+      const p2 = pts[1]!;
+      const curDist = Math.max(12, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const curMidX = (p1.x + p2.x) / 2;
+      const curMidY = (p1.y + p2.y) / 2;
+      const ps = pinchStateRef.current;
+      const nextZoom = Math.min(
+        2,
+        Math.max(0.35, ps.startZoom * (curDist / ps.startDist)),
+      );
+      const ratio = nextZoom / ps.startZoom;
+      const localStartMidX = ps.startMidX - rect.left;
+      const localStartMidY = ps.startMidY - rect.top;
+      const localCurMidX = curMidX - rect.left;
+      const localCurMidY = curMidY - rect.top;
+      setZoom(nextZoom);
+      setPan({
+        x: localCurMidX - (localStartMidX - ps.startPanX) * ratio,
+        y: localCurMidY - (localStartMidY - ps.startPanY) * ratio,
+      });
+      return;
+    }
+
+    if (erasingActiveRef.current) {
+      eraseAtPoint(screenToCanvas(e.clientX, e.clientY));
+      return;
+    }
+
+    if (selectionBox) {
+      const pt = screenToCanvas(e.clientX, e.clientY);
+      setSelectionBox((prev) => (prev ? { ...prev, x2: pt.x, y2: pt.y } : null));
+      return;
+    }
+
+    if (connectingFrom) {
+      const pt = screenToCanvas(e.clientX, e.clientY);
+      setConnectingFrom((prev) =>
+        prev ? { ...prev, curX: pt.x, curY: pt.y } : null,
+      );
+      return;
+    }
+
+    if (draftStroke.length > 0) {
+      // 合并手写笔高频采样点（240Hz getCoalescedEvents），曲线丝滑无折线感
+      const coalesced =
+        typeof e.nativeEvent.getCoalescedEvents === 'function'
+          ? e.nativeEvent.getCoalescedEvents()
+          : null;
+      const samples =
+        coalesced && coalesced.length > 0 ? coalesced : [e.nativeEvent];
+      const newPts: Array<{ x: number; y: number }> = [];
+      for (const ev of samples) {
+        if (ev.pointerType === 'pen' && ev.pressure > 0) {
+          stylusPressureSumRef.current.sum += ev.pressure;
+          stylusPressureSumRef.current.count += 1;
+        }
+        newPts.push(screenToCanvas(ev.clientX, ev.clientY));
+      }
+      const minStep = e.pointerType === 'pen' ? 1.8 : 2.8;
+      setDraftStroke((prev) => {
+        const next = [...prev];
+        let last = next[next.length - 1];
+        let appended = false;
+        for (const pt of newPts) {
+          if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= minStep) {
+            next.push(pt);
+            last = pt;
+            appended = true;
+          }
+        }
+        return appended ? next : prev;
+      });
+      return;
+    }
+
+    if (draftBox) {
+      const pt = screenToCanvas(e.clientX, e.clientY);
+      setDraftBox((prev) => (prev ? { ...prev, x2: pt.x, y2: pt.y } : null));
+      return;
+    }
+
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+
+    const scheduleRafUpdate = (fn: () => void) => {
+      pendingDragActionRef.current = fn;
+      if (moveRafRef.current === null) {
+        moveRafRef.current = requestAnimationFrame(() => {
+          moveRafRef.current = null;
+          const action = pendingDragActionRef.current;
+          pendingDragActionRef.current = null;
+          action?.();
+        });
+      }
+    };
+
+    if (drag.kind === 'pan') {
+      const nextX = drag.origX + dx;
+      const nextY = drag.origY + dy;
+      scheduleRafUpdate(() => setPan({ x: nextX, y: nextY }));
+      return;
+    }
+
+    const worldDx = dx / zoom;
+    const worldDy = dy / zoom;
+
+    const buildBatchPayload = (
+      origins: NonNullable<typeof drag.multiOrigins>,
+      groupMove?: { id: string; x: number; y: number },
+    ) => ({
+      group: groupMove,
+      cards: origins.cards.map((c) => ({
+        id: c.id,
+        x: Math.round(c.x + worldDx),
+        y: Math.round(c.y + worldDy),
+      })),
+      shapes: origins.shapes.map((s) => ({
+        id: s.id,
+        x: Math.round(s.x + worldDx),
+        y: Math.round(s.y + worldDy),
+      })),
+      arrows: origins.arrows.map((a) => ({
+        id: a.id,
+        x1: Math.round(a.x1 + worldDx),
+        y1: Math.round(a.y1 + worldDy),
+        x2: Math.round(a.x2 + worldDx),
+        y2: Math.round(a.y2 + worldDy),
+      })),
+      texts: origins.texts.map((t) => ({
+        id: t.id,
+        x: Math.round(t.x + worldDx),
+        y: Math.round(t.y + worldDy),
+      })),
+      stamps: origins.stamps.map((st) => ({
+        id: st.id,
+        x: Math.round(st.x + worldDx),
+        y: Math.round(st.y + worldDy),
+      })),
+      strokes: origins.strokes.map((sk) => ({
+        id: sk.id,
+        points: sk.points.map((p) => ({
+          x: Math.round((p.x + worldDx) * 10) / 10,
+          y: Math.round((p.y + worldDy) * 10) / 10,
+        })),
+      })),
+    });
+
+    if (drag.kind === 'multi' && drag.multiOrigins) {
+      if (Math.hypot(dx, dy) > 4 && !isDraggingCanvasItem) {
+        setIsDraggingCanvasItem(true);
+      }
+      const origins = drag.multiOrigins;
+      scheduleRafUpdate(() =>
+        batchTranslate(scopeKey, buildBatchPayload(origins)),
+      );
+    } else if (drag.kind === 'group' && drag.id) {
+      const grpMove = {
+        id: drag.id,
+        x: Math.round(drag.origX + worldDx),
+        y: Math.round(drag.origY + worldDy),
+      };
+      const origins = drag.multiOrigins;
+      scheduleRafUpdate(() => {
+        if (origins) {
+          batchTranslate(scopeKey, buildBatchPayload(origins, grpMove));
+        } else {
+          updateGroup(scopeKey, grpMove.id, { x: grpMove.x, y: grpMove.y });
+        }
+      });
+    } else if (drag.kind === 'resize-card' && drag.id) {
+      if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
+      const cardId = drag.id;
+      const w = Math.round(
+        Math.max(185, Math.min(520, (drag.origW ?? 236) + worldDx)),
+      );
+      const h = Math.round(
+        Math.max(112, Math.min(480, (drag.origH ?? 144) + worldDy)),
+      );
+      scheduleRafUpdate(() => setResizingCard({ cardId, width: w, height: h }));
+    } else if (drag.kind === 'resize-shape' && drag.id) {
+      if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
+      const shapeId = drag.id;
+      const width = Math.round(Math.max(36, (drag.origW ?? 120) + worldDx));
+      const height = Math.round(Math.max(32, (drag.origH ?? 80) + worldDy));
+      scheduleRafUpdate(() => updateShape(scopeKey, shapeId, { width, height }));
+    } else if (drag.kind === 'arrow-start' && drag.id) {
+      if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
+      const arrowId = drag.id;
+      const x1 = Math.round(drag.origX + worldDx);
+      const y1 = Math.round(drag.origY + worldDy);
+      scheduleRafUpdate(() => updateArrow(scopeKey, arrowId, { x1, y1 }));
+    } else if (drag.kind === 'arrow-end' && drag.id) {
+      if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
+      const arrowId = drag.id;
+      const x2 = Math.round(drag.origX + worldDx);
+      const y2 = Math.round(drag.origY + worldDy);
+      scheduleRafUpdate(() => updateArrow(scopeKey, arrowId, { x2, y2 }));
+    }
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (moveRafRef.current !== null) {
+      cancelAnimationFrame(moveRafRef.current);
+      moveRafRef.current = null;
+      const pending = pendingDragActionRef.current;
+      pendingDragActionRef.current = null;
+      pending?.();
+    }
+    if (activePointersRef.current.size < 2 && pinchStateRef.current) {
+      pinchStateRef.current = null;
+      dragStateRef.current = null;
+      return;
+    }
+    erasingActiveRef.current = false;
+    if (isDraggingCanvasItem) {
+      setIsDraggingCanvasItem(false);
+    }
+
+    const pendingClick = pendingInspectorClickRef.current;
+    pendingInspectorClickRef.current = null;
+    if (
+      autoOpenInspector &&
+      pendingClick &&
+      Math.hypot(e.clientX - pendingClick.x, e.clientY - pendingClick.y) <= 6
+    ) {
+      setInspectorAnchor({ x: e.clientX, y: e.clientY });
+    }
+
+    if (selectionBox) {
+      const minX = Math.min(selectionBox.x1, selectionBox.x2);
+      const maxX = Math.max(selectionBox.x1, selectionBox.x2);
+      const minY = Math.min(selectionBox.y1, selectionBox.y2);
+      const maxY = Math.max(selectionBox.y1, selectionBox.y2);
+      if (maxX - minX > 8 || maxY - minY > 8) {
+        const hits: CanvasObjRef[] = [];
+        const allRefs: CanvasObjRef[] = [
+          ...data.cards.map((c) => ({ kind: 'card' as const, id: c.id })),
+          ...data.shapes.map((s) => ({ kind: 'shape' as const, id: s.id })),
+          ...data.arrows.map((a) => ({ kind: 'arrow' as const, id: a.id })),
+          ...data.texts.map((t) => ({ kind: 'text' as const, id: t.id })),
+          ...data.stamps.map((s) => ({ kind: 'stamp' as const, id: s.id })),
+          ...data.strokes.map((s) => ({ kind: 'stroke' as const, id: s.id })),
+        ];
+        for (const ref of allRefs) {
+          const b = getObjectBounds(ref);
+          if (
+            b &&
+            b.x < maxX &&
+            b.x + b.w > minX &&
+            b.y < maxY &&
+            b.y + b.h > minY
+          ) {
+            hits.push(ref);
+          }
+        }
+        setSelectedItems(hits);
+        setInspectorAnchor(null);
+        if (hits.length > 0) {
+          showToast(`已框选 ${hits.length} 个画布元素，可整体移动、加框归类或批量移除`);
+        }
+      }
+      setSelectionBox(null);
+      if (tool === 'marquee') {
+        selectTool('select');
+      }
+      return;
+    }
+
+    if (connectingFrom) {
+      setConnectingFrom(null);
+    }
+
+    if (resizingCard) {
+      updateCard(scopeKey, resizingCard.cardId, {
+        width: resizingCard.width,
+        height: resizingCard.height,
+      });
+      setResizingCard(null);
+    }
+
+    if (draftStroke.length > 1) {
+      // 若使用手写笔且有压感数据，按平均压感自然微调笔触粗细（0.75x ~ 1.35x）
+      let effectiveWidth = strokeWidth;
+      if (stylusPressureSumRef.current.count > 0) {
+        const avgP =
+          stylusPressureSumRef.current.sum / stylusPressureSumRef.current.count;
+        const factor = Math.max(0.75, Math.min(1.35, 0.72 + avgP * 0.7));
+        effectiveWidth = Math.round(strokeWidth * factor * 10) / 10;
+      }
+      stylusPressureSumRef.current = { sum: 0, count: 0 };
+      const created = addStroke(scopeKey, {
+        points: draftStroke,
+        colorToken,
+        customColor: customColor || undefined,
+        strokeWidth: effectiveWidth,
+      });
+      setSelectedItems([{ kind: 'stroke', id: created.id }]);
+      setInspectorAnchor(null);
+    }
+    setDraftStroke([]);
+
+    if (draftBox) {
+      const dist = Math.hypot(
+        draftBox.x2 - draftBox.x1,
+        draftBox.y2 - draftBox.y1,
+      );
+      if (dist >= 14) {
+        if (tool === 'arrow') {
+          const created = addArrow(scopeKey, {
+            x1: Math.round(draftBox.x1),
+            y1: Math.round(draftBox.y1),
+            x2: Math.round(draftBox.x2),
+            y2: Math.round(draftBox.y2),
+            colorToken,
+            customColor: customColor || undefined,
+            strokeWidth,
+            dashed: dashedMode,
+            arrowMode: 'end',
+          });
+          setSelectedItems([{ kind: 'arrow', id: created.id }]);
+          setInspectorAnchor(null);
+          selectTool('select');
+        } else if (tool === 'rect' || tool === 'ellipse' || tool === 'diamond') {
+          const x = Math.round(Math.min(draftBox.x1, draftBox.x2));
+          const y = Math.round(Math.min(draftBox.y1, draftBox.y2));
+          const width = Math.round(Math.abs(draftBox.x2 - draftBox.x1));
+          const height = Math.round(Math.abs(draftBox.y2 - draftBox.y1));
+          const created = addShape(scopeKey, {
+            kind: tool,
+            x,
+            y,
+            width: Math.max(44, width),
+            height: Math.max(38, height),
+            colorToken,
+            customColor: customColor || undefined,
+            strokeWidth,
+            filled: filledShape,
+            dashed: dashedMode,
+          });
+          setSelectedItems([{ kind: 'shape', id: created.id }]);
+          setInspectorAnchor(null);
+          selectTool('select');
+        }
+      }
+      setDraftBox(null);
+    }
+
+    dragStateRef.current = null;
+    flushInspirationBoardPersist();
+  };
+
+  const zoomAroundCenter = useCallback(
+    (nextZoomRaw: number) => {
+      const nextZoom = Math.min(2, Math.max(0.35, nextZoomRaw));
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) {
+        setZoom(nextZoom);
+        return;
+      }
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const ratio = nextZoom / zoom;
+      setPan((prev) => ({
+        x: cx - (cx - prev.x) * ratio,
+        y: cy - (cy - prev.y) * ratio,
+      }));
+      setZoom(nextZoom);
+    },
+    [zoom],
+  );
+
+  const handleFitView = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const boundsList: Array<{ x: number; y: number; w: number; h: number }> = [];
+    for (const c of data.cards) {
+      boundsList.push({ x: c.x, y: c.y, w: c.width, h: c.height });
+    }
+    for (const s of data.shapes) {
+      boundsList.push({ x: s.x, y: s.y, w: s.width, h: s.height });
+    }
+    for (const g of data.groups ?? []) {
+      boundsList.push({ x: g.x, y: g.y, w: g.width, h: g.height });
+    }
+    for (const a of data.arrows) {
+      boundsList.push({
+        x: Math.min(a.x1, a.x2),
+        y: Math.min(a.y1, a.y2),
+        w: Math.max(24, Math.abs(a.x2 - a.x1)),
+        h: Math.max(24, Math.abs(a.y2 - a.y1)),
+      });
+    }
+    for (const t of data.texts) {
+      boundsList.push({
+        x: t.x,
+        y: t.y,
+        w: Math.max(72, t.text.length * t.fontSize * 0.72),
+        h: t.fontSize * 1.6,
+      });
+    }
+    for (const st of data.stamps) {
+      const sc = st.scale ?? 1;
+      boundsList.push({
+        x: st.x,
+        y: st.y,
+        w: (st.label.length * 14 + 48) * sc,
+        h: 34 * sc,
+      });
+    }
+    for (const sk of data.strokes) {
+      if (sk.points.length === 0) continue;
+      const xs = sk.points.map((p) => p.x);
+      const ys = sk.points.map((p) => p.y);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      boundsList.push({
+        x: minX,
+        y: minY,
+        w: Math.max(20, Math.max(...xs) - minX),
+        h: Math.max(20, Math.max(...ys) - minY),
+      });
+    }
+
+    if (!rect || boundsList.length === 0) {
+      setPan({ x: 60, y: 60 });
+      setZoom(1);
+      return;
+    }
+
+    const minX = Math.min(...boundsList.map((b) => b.x));
+    const minY = Math.min(...boundsList.map((b) => b.y));
+    const maxX = Math.max(...boundsList.map((b) => b.x + b.w));
+    const maxY = Math.max(...boundsList.map((b) => b.y + b.h));
+    const contentW = Math.max(120, maxX - minX);
+    const contentH = Math.max(120, maxY - minY);
+    const padX = 72;
+    const padTop = 104;
+    const padBottom = 76;
+    const availW = Math.max(200, rect.width - padX * 2);
+    const availH = Math.max(200, rect.height - padTop - padBottom);
+    const targetZoom = Math.min(
+      1.15,
+      Math.max(0.4, Math.min(availW / contentW, availH / contentH)),
+    );
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    setZoom(targetZoom);
+    setPan({
+      x: Math.round(rect.width / 2 - centerX * targetZoom),
+      y: Math.round((rect.height + padTop - padBottom) / 2 - centerY * targetZoom),
+    });
+  }, [data]);
+
+  const handleQuickCreateCard = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const cx = rect ? (rect.width / 2 - pan.x) / zoom - 118 : 160;
+    const cy = rect ? (rect.height / 2 - pan.y) / zoom - 68 : 140;
+    const created = addCard(scopeKey, {
+      x: cx + (data.cards.length % 4) * 24,
+      y: cy + (data.cards.length % 4) * 20,
+      colorToken,
+      customColor: customColor || undefined,
+    });
+    setSelectedItems([{ kind: 'card', id: created.id }]);
+    setEditingCardId(created.id);
+  }, [addCard, colorToken, customColor, data.cards.length, pan.x, pan.y, scopeKey, zoom]);
+
+  const cardMap = useMemo(
+    () => new Map(data.cards.map((c) => [c.id, c])),
+    [data.cards],
+  );
+
+  const editingLink: InspirationCardLink | null = editingLinkId
+    ? (data.links.find((l) => l.id === editingLinkId) ?? null)
+    : null;
+
+  const handleCreateGroupFromSelection = () => {
+    const rects = selectedItems
+      .map(getObjectBounds)
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+    if (rects.length === 0) return;
+    const minX = Math.min(...rects.map((r) => r.x));
+    const minY = Math.min(...rects.map((r) => r.y));
+    const maxX = Math.max(...rects.map((r) => r.x + r.w));
+    const maxY = Math.max(...rects.map((r) => r.y + r.h));
+    const padX = 28;
+    const padTop = 50;
+    const padBottom = 26;
+    const created = addGroup(scopeKey, {
+      title: `归类分组 ${(data.groups?.length ?? 0) + 1}`,
+      colorToken,
+      customColor: customColor || undefined,
+      x: Math.round(minX - padX),
+      y: Math.round(minY - padTop),
+      width: Math.round(maxX - minX + padX * 2),
+      height: Math.round(maxY - minY + padTop + padBottom),
+    });
+    setEditingGroupId(created.id);
+    setSelectedItems([]);
+    showToast(`已将 ${rects.length} 个元素归类至分组框「${created.title}」`);
+  };
+
+  // 获取单个选中元素的详细信息用于悬浮属性微调栏
+  const inspectedObj = useMemo(() => {
+    if (!singleSelected) return null;
+    if (singleSelected.kind === 'card') {
+      const item = data.cards.find((c) => c.id === singleSelected.id);
+      return item ? { kind: 'card' as const, item } : null;
+    }
+    if (singleSelected.kind === 'shape') {
+      const item = data.shapes.find((s) => s.id === singleSelected.id);
+      return item ? { kind: 'shape' as const, item } : null;
+    }
+    if (singleSelected.kind === 'arrow') {
+      const item = data.arrows.find((a) => a.id === singleSelected.id);
+      return item ? { kind: 'arrow' as const, item } : null;
+    }
+    if (singleSelected.kind === 'text') {
+      const item = data.texts.find((t) => t.id === singleSelected.id);
+      return item ? { kind: 'text' as const, item } : null;
+    }
+    if (singleSelected.kind === 'stamp') {
+      const item = data.stamps.find((s) => s.id === singleSelected.id);
+      return item ? { kind: 'stamp' as const, item } : null;
+    }
+    if (singleSelected.kind === 'stroke') {
+      const item = data.strokes.find((s) => s.id === singleSelected.id);
+      return item ? { kind: 'stroke' as const, item } : null;
+    }
+    return null;
+  }, [singleSelected, data]);
+
+  const filteredEntities = useMemo(() => {
+    const q = entitySearch.trim().toLowerCase();
+    return entities.filter((e) => {
+      if (entityCategoryFilter !== 'all') {
+        const cat = resolveEntityCategory(codexMeta, e);
+        if (cat.id !== entityCategoryFilter) return false;
+      }
+      if (!q) return true;
+      return (
+        e.name.toLowerCase().includes(q) ||
+        e.summary.toLowerCase().includes(q) ||
+        e.detailsMd.toLowerCase().includes(q)
+      );
+    });
+  }, [entities, entitySearch, entityCategoryFilter, codexMeta]);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('application/x-inkisle-board-item')) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDragOver) setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsDragOver(false);
+    }
+  };
+
+  const dropBoardItemAtScreenPos = useCallback(
+    (
+      payload: { refType?: string; refId?: string; title?: string },
+      clientX: number,
+      clientY: number,
+    ) => {
+      if (!payload?.refType || !payload.refId) return;
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const targetX =
+        clientX >= 0
+          ? clientX
+          : rect
+            ? rect.left + rect.width / 2
+            : window.innerWidth / 2;
+      const targetY =
+        clientY >= 0
+          ? clientY
+          : rect
+            ? rect.top + rect.height / 2
+            : window.innerHeight / 2;
+      const pt = screenToCanvas(targetX, targetY);
+
+      if (payload.refType === 'entity') {
+        const ent = entityMap.get(payload.refId);
+        if (!ent) return;
+        const cat = resolveEntityCategory(codexMeta, ent);
+        const tk = mapCodexTokenToInspiration(cat.colorToken);
+        const created = addCard(scopeKey, {
+          x: Math.round(pt.x - 118),
+          y: Math.round(pt.y - 68),
+          linkedEntityId: ent.id,
+          title: ent.name,
+          role: ent.summary || cat.label,
+          colorToken: tk,
+        });
+        setSelectedItems([{ kind: 'card', id: created.id }]);
+        setInspectorAnchor(null);
+        setTool('select');
+        showToast(`已拖入并关联设定「${ent.name}」为灵感卡片`);
+        return;
+      }
+
+      if (payload.refType === 'foreshadowing') {
+        const fs = foreshadowings.find((f) => f.id === payload?.refId);
+        if (!fs) return;
+        const created = addCard(scopeKey, {
+          x: Math.round(pt.x - 118),
+          y: Math.round(pt.y - 68),
+          title: fs.title,
+          role: '伏笔灵感',
+          content: fs.excerpt || fs.note || '',
+          colorToken: 'fs',
+        });
+        setSelectedItems([{ kind: 'card', id: created.id }]);
+        setInspectorAnchor(null);
+        setTool('select');
+        showToast(`已拖入伏笔「${fs.title}」为灵感卡片`);
+      }
+    },
+    [
+      addCard,
+      codexMeta,
+      entityMap,
+      foreshadowings,
+      scopeKey,
+      screenToCanvas,
+      showToast,
+    ],
+  );
+
+  // 安卓平板触控：接收右侧抽屉拖入或一键加入的灵感卡片
+  useEffect(() => {
+    return subscribeTouchBoardDrop((detail) => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      if (detail.clientX >= 0 && detail.clientY >= 0) {
+        const inside =
+          detail.clientX >= rect.left &&
+          detail.clientX <= rect.right &&
+          detail.clientY >= rect.top &&
+          detail.clientY <= rect.bottom;
+        if (!inside) return;
+      }
+      dropBoardItemAtScreenPos(detail, detail.clientX, detail.clientY);
+    });
+  }, [dropBoardItemAtScreenPos]);
+
+  const handleDrop = (e: React.DragEvent) => {
+    setIsDragOver(false);
+    const raw = e.dataTransfer.getData('application/x-inkisle-board-item');
+    if (!raw) return;
+    e.preventDefault();
+    let payload: { refType?: string; refId?: string; title?: string } | null = null;
+    try {
+      payload = JSON.parse(raw) as { refType?: string; refId?: string; title?: string };
+    } catch {
+      return;
+    }
+    if (!payload) return;
+    dropBoardItemAtScreenPos(payload, e.clientX, e.clientY);
+  };
+
+  // 网格背景样式
+  const gridBgStyle =
+    gridMode === 'dots'
+      ? {
+          backgroundImage:
+            'radial-gradient(var(--border-strong) 1.15px, transparent 1.15px)',
+          backgroundSize: `${24 * zoom}px ${24 * zoom}px`,
+          backgroundPosition: `${pan.x}px ${pan.y}px`,
+        }
+      : gridMode === 'lines'
+        ? {
+            backgroundImage:
+              'linear-gradient(to right, var(--border-subtle) 1px, transparent 1px), linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px)',
+            backgroundSize: `${24 * zoom}px ${24 * zoom}px`,
+            backgroundPosition: `${pan.x}px ${pan.y}px`,
+          }
+        : {};
+
+  return (
+    <main
+      ref={canvasRef}
+      onWheel={handleWheel}
+      onPointerDown={handleCanvasPointerDown}
+      onPointerMove={handleCanvasPointerMove}
+      onPointerUp={handleCanvasPointerUp}
+      onPointerCancel={handleCanvasPointerUp}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      onContextMenu={(e) => e.preventDefault()}
+      onDoubleClick={(e) => {
+        if (tool !== 'select') return;
+        if ((e.target as HTMLElement).closest('[data-icanvas-item="1"]')) return;
+        const pt = screenToCanvas(e.clientX, e.clientY);
+        const created = addCard(scopeKey, {
+          x: pt.x - 118,
+          y: pt.y - 68,
+          colorToken,
+          customColor: customColor || undefined,
+        });
+        setSelectedItems([{ kind: 'card', id: created.id }]);
+        setInspectorAnchor(null);
+        setEditingCardId(created.id);
+      }}
+      className="relative flex flex-1 touch-none overflow-hidden select-none"
+      style={{
+        backgroundColor,
+        outline: isDragOver ? '2px dashed var(--color-stage)' : 'none',
+        outlineOffset: '-6px',
+        cursor:
+          tool === 'pan'
+            ? 'grab'
+            : tool === 'select'
+              ? 'default'
+              : tool === 'eraser'
+                ? 'cell'
+                : 'crosshair',
+        ...gridBgStyle,
+      }}
+    >
+      {/* 手机端清爽浏览条（< md：无遮挡缩放浏览，自由绘制请移步平板/电脑） */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-none absolute top-3 right-3 left-3 z-30 flex items-center justify-between gap-2 md:hidden"
+      >
+        <div
+          className="pointer-events-auto flex min-w-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] backdrop-blur-md"
+          style={{
+            backgroundColor: 'var(--bg-glass)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-sm)',
+          }}
+        >
+          <span
+            className="font-serif-literary truncate font-semibold"
+            style={{ color: 'var(--color-stage)' }}
+          >
+            {boardName}
+          </span>
+          <span
+            className="shrink-0 text-[10.5px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            · 仅浏览
+          </span>
+        </div>
+        <div
+          className="pointer-events-auto inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 backdrop-blur-md"
+          style={{
+            backgroundColor: 'var(--bg-glass)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-sm)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(0.35, z * 0.85))}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[13px] font-semibold"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            −
+          </button>
+          <span
+            className="min-w-[34px] text-center text-[10.5px] tabular-nums"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(2, z * 1.15))}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[13px] font-semibold"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={handleFitView}
+            title="复位画布视角"
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Maximize2 className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* 顶部空间悬浮 HUD（参考 Excalidraw + Freeform：居中单行分组主工具坞 + 右上角画布辅助胶囊） */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-none absolute top-3 right-3 left-3 z-30 hidden items-start justify-between gap-2 md:flex"
+      >
+        {/* 左侧对称占位：宽屏下保证主工具坞视觉绝对居中，窄平板下自动收起避免与右侧重叠 */}
+        <div aria-hidden="true" className="hidden shrink-0 xl:block xl:w-[164px]" />
+
+        {/* 居中单行分组主工具坞 + 下方按需展开的上下文样式子栏 */}
+        <div className="flex flex-col items-center gap-2">
+          <div
+            className="pointer-events-auto relative z-40 flex items-center gap-0.5 rounded-[18px] p-1.5 backdrop-blur-xl"
+            style={{
+              backgroundColor: 'var(--bg-glass)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--shadow-md)',
+            }}
+          >
+            {TOOLBAR_GROUPS.map((group, groupIdx) => (
+              <div key={groupIdx} className="flex items-center gap-0.5">
+                {groupIdx > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="mx-1 h-5 w-px shrink-0"
+                    style={{ backgroundColor: 'var(--border-subtle)' }}
+                  />
+                ) : null}
+                {group.map(({ id, label, shortcut, Icon }) => {
+                  const active = tool === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => selectTool(id)}
+                      aria-label={shortcut ? `${label} (${shortcut})` : label}
+                      className="group relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[11px] transition-colors lg:h-9 lg:w-9"
+                      style={{
+                        color: active
+                          ? 'var(--bg-surface)'
+                          : 'var(--text-secondary)',
+                      }}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="insp-active-tool-pill"
+                          transition={{
+                            type: 'spring',
+                            stiffness: 520,
+                            damping: 36,
+                          }}
+                          className="absolute inset-0 rounded-[11px]"
+                          style={{
+                            backgroundColor: 'var(--text-primary)',
+                            boxShadow: 'var(--shadow-sm)',
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className="absolute inset-0 rounded-[11px] opacity-0 transition-opacity group-hover:opacity-100"
+                          style={{ backgroundColor: 'var(--bg-subtle)' }}
+                        />
+                      )}
+                      <Icon
+                        className="relative z-10 h-4 w-4"
+                        strokeWidth={active ? 2.1 : 1.85}
+                      />
+                      {shortcut ? (
+                        <span
+                          className="pointer-events-none absolute right-1 bottom-0.5 z-10 text-[8px] leading-none font-semibold opacity-55 tabular-nums"
+                          style={{
+                            color: active
+                              ? 'var(--bg-surface)'
+                              : 'var(--text-muted)',
+                          }}
+                        >
+                          {shortcut}
+                        </span>
+                      ) : null}
+                      {/* 悬停悬浮提示胶囊 */}
+                      <span
+                        className="pointer-events-none absolute top-[calc(100%+8px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                        style={{
+                          backgroundColor: 'var(--text-primary)',
+                          color: 'var(--bg-surface)',
+                          boxShadow: 'var(--shadow-md)',
+                        }}
+                      >
+                        {label}
+                        {shortcut ? ` · ${shortcut}` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+
+            {/* 灵感图章（快捷键 -） */}
+            <div className="relative">
+              {(() => {
+                const active = tool === 'stamp';
+                const activeStamp =
+                  INSPIRATION_STAMP_PRESETS.find((s) => s.id === activeStampId) ??
+                  INSPIRATION_STAMP_PRESETS[0]!;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (tool === 'stamp') {
+                        setStampMenuOpen((v) => !v);
+                      } else {
+                        selectTool('stamp');
+                      }
+                    }}
+                    aria-label="灵感图章 (-)"
+                    className="group relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[11px] transition-colors lg:h-9 lg:w-9"
+                    style={{
+                      color: active
+                        ? 'var(--bg-surface)'
+                        : 'var(--text-secondary)',
+                    }}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="insp-active-tool-pill"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 520,
+                          damping: 36,
+                        }}
+                        className="absolute inset-0 rounded-[11px]"
+                        style={{
+                          backgroundColor: 'var(--text-primary)',
+                          boxShadow: 'var(--shadow-sm)',
+                        }}
+                      />
+                    ) : (
+                      <span
+                        className="absolute inset-0 rounded-[11px] opacity-0 transition-opacity group-hover:opacity-100"
+                        style={{ backgroundColor: 'var(--bg-subtle)' }}
+                      />
+                    )}
+                    <Stamp
+                      className="relative z-10 h-4 w-4"
+                      strokeWidth={active ? 2.1 : 1.85}
+                    />
+                    <span
+                      className="pointer-events-none absolute right-1 bottom-0.5 z-10 text-[8px] leading-none font-semibold opacity-55"
+                      style={{
+                        color: active
+                          ? 'var(--bg-surface)'
+                          : 'var(--text-muted)',
+                      }}
+                    >
+                      -
+                    </span>
+                    <span
+                      className="pointer-events-none absolute top-[calc(100%+8px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                      style={{
+                        backgroundColor: 'var(--text-primary)',
+                        color: 'var(--bg-surface)',
+                        boxShadow: 'var(--shadow-md)',
+                      }}
+                    >
+                      图章 ({activeStamp.emoji} {activeStamp.label}) · -
+                    </span>
+                  </button>
+                );
+              })()}
+
+              <AnimatePresence>
+                {stampMenuOpen ? (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute top-[calc(100%+10px)] right-0 z-50 grid w-[236px] grid-cols-2 gap-1.5 rounded-[16px] p-2.5 backdrop-blur-xl"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-strong)',
+                      boxShadow: 'var(--shadow-lg)',
+                    }}
+                  >
+                    {INSPIRATION_STAMP_PRESETS.map((st) => {
+                      const active = activeStampId === st.id;
+                      const col = INSPIRATION_COLORS[st.colorToken];
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveStampId(st.id);
+                            setTool('stamp');
+                            setStyleDockOpen(true);
+                            setStampMenuOpen(false);
+                            showToast(`已选中图章「${st.emoji} ${st.label}」，点击画布盖章`);
+                          }}
+                          className="flex cursor-pointer items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors"
+                          style={{
+                            backgroundColor: active ? col.bg : 'var(--bg-base)',
+                            border: `1px solid ${active ? col.color : 'var(--border-subtle)'}`,
+                            color: active ? col.color : 'var(--text-primary)',
+                          }}
+                        >
+                          <span>{st.emoji}</span>
+                          <span className="truncate">{st.label}</span>
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+
+            <span
+              aria-hidden="true"
+              className="mx-1 h-5 w-px shrink-0"
+              style={{ backgroundColor: 'var(--border-subtle)' }}
+            />
+
+            {/* 右端样式胶囊开关（实时显示当前笔色与线宽，点击展开/收起样式子栏） */}
+            <button
+              type="button"
+              onClick={() => setStyleDockOpen((v) => !v)}
+              title={styleDockOpen ? '收起画笔与图形样式栏' : '展开画笔与图形样式栏'}
+              className="group relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[11px] px-2 transition-colors lg:h-9 lg:px-2.5"
+              style={{
+                backgroundColor: styleDockOpen
+                  ? 'var(--bg-subtle)'
+                  : 'transparent',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span
+                className="h-3.5 w-3.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    swatchColors[colorToken] ||
+                    INSPIRATION_COLORS[colorToken].color,
+                  boxShadow:
+                    '0 0 0 1.5px var(--bg-surface), 0 0 0 2.5px var(--border-strong)',
+                }}
+              />
+              <span
+                className="hidden w-3.5 rounded-full lg:inline-block"
+                style={{
+                  height: `${Math.max(1.5, Math.min(6, strokeWidth))}px`,
+                  backgroundColor: 'var(--text-primary)',
+                }}
+              />
+              <ChevronDown
+                className={`h-3 w-3 transition-transform duration-150 ${
+                  styleDockOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* 上下文浮动样式子栏（画笔/图形/卡片/文字/图章时自动展开，选择/平移时自动收起，不遮挡画布） */}
+          <AnimatePresence>
+            {styleDockOpen ? (
+              <motion.div
+                key="insp-style-subdock"
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                transition={{ duration: 0.15, ease: 'easeOut' }}
+                className="pointer-events-auto relative z-10 flex flex-wrap items-center justify-center gap-1.5 rounded-[14px] px-2.5 py-1.5 backdrop-blur-xl"
+                style={{
+                  backgroundColor: 'var(--bg-glass)',
+                  border: '1px solid var(--border-subtle)',
+                  boxShadow: 'var(--shadow-md)',
+                }}
+              >
+                {/* 6 色莫兰迪色板 + 触屏友好自定义色按钮 */}
+                <div className="flex items-center gap-1.5 px-0.5">
+                  {COLOR_KEYS.map((tk) => {
+                    const active = colorToken === tk;
+                    const dotColor =
+                      swatchColors[tk] || INSPIRATION_COLORS[tk].color;
+                    const isCustom = Boolean(swatchColors[tk]);
+                    return (
+                      <button
+                        key={tk}
+                        type="button"
+                        onClick={() => setColorToken(tk)}
+                        onContextMenu={(e) => openSwatchCustomizer(e, tk)}
+                        title={`${INSPIRATION_COLORS[tk].label}${isCustom ? '（已自定义）' : ''} · 右键自定义颜色 · Shift+右键恢复默认`}
+                        className="h-5 w-5 cursor-pointer rounded-full transition-transform hover:scale-110"
+                        style={{
+                          backgroundColor: dotColor,
+                          transform: active ? 'scale(1.18)' : 'scale(1)',
+                          boxShadow: active
+                            ? '0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--text-primary)'
+                            : 'none',
+                        }}
+                      />
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={(e) => openSwatchCustomizer(e, colorToken)}
+                    title="自定义当前色点颜色（触屏平板友好）"
+                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Palette className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* 3 档线宽（画笔/图形/箭头或手动打开时显示；再次点击已选中档位或右键可精调像素） */}
+                {tool !== 'card' && tool !== 'text' && tool !== 'stamp' ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-px"
+                      style={{ backgroundColor: 'var(--border-subtle)' }}
+                    />
+                    <div
+                      className="flex items-center gap-0.5 rounded-[9px] p-0.5"
+                      style={{ backgroundColor: 'var(--bg-subtle)' }}
+                    >
+                      {([0, 1, 2] as const).map((slot) => {
+                        const active = activeWidthSlot === slot;
+                        const px = widthPresets[slot];
+                        const barH = Math.max(1.5, Math.min(7, px));
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={(e) => {
+                              if (active) {
+                                const r = e.currentTarget.getBoundingClientRect();
+                                setEditingWidthPopover({
+                                  slot,
+                                  x: Math.round(r.left + r.width / 2),
+                                  y: Math.round(r.bottom),
+                                });
+                              } else {
+                                setActiveWidthSlot(slot);
+                              }
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setActiveWidthSlot(slot);
+                              setEditingWidthPopover({
+                                slot,
+                                x: e.clientX,
+                                y: e.clientY,
+                              });
+                            }}
+                            title={`${WIDTH_SLOT_LABELS[slot]}线 (${px}px) · 再次点击或右键可精调粗细`}
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] transition-colors"
+                            style={{
+                              backgroundColor: active
+                                ? 'var(--text-primary)'
+                                : 'transparent',
+                            }}
+                          >
+                            <span
+                              className="w-3.5 rounded-full"
+                              style={{
+                                height: `${barH}px`,
+                                backgroundColor: active
+                                  ? 'var(--bg-surface)'
+                                  : 'var(--text-secondary)',
+                              }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : null}
+
+                {/* 线条虚实（图形/箭头或手动打开时显示，采用清晰 SVG 线条图标） */}
+                {tool === 'rect' ||
+                tool === 'ellipse' ||
+                tool === 'diamond' ||
+                tool === 'arrow' ||
+                tool === 'select' ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-px"
+                      style={{ backgroundColor: 'var(--border-subtle)' }}
+                    />
+                    <div
+                      className="flex items-center gap-0.5 rounded-[9px] p-0.5"
+                      style={{ backgroundColor: 'var(--bg-subtle)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setDashedMode(false)}
+                        title="实线描边"
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-colors"
+                        style={{
+                          backgroundColor: !dashedMode
+                            ? 'var(--bg-surface)'
+                            : 'transparent',
+                          color: !dashedMode
+                            ? 'var(--text-primary)'
+                            : 'var(--text-muted)',
+                          boxShadow: !dashedMode ? 'var(--shadow-sm)' : 'none',
+                        }}
+                      >
+                        <svg width="14" height="6" viewBox="0 0 14 6" aria-hidden="true">
+                          <line
+                            x1="1"
+                            y1="3"
+                            x2="13"
+                            y2="3"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                        <span>实线</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDashedMode(true)}
+                        title="虚线描边"
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-colors"
+                        style={{
+                          backgroundColor: dashedMode
+                            ? 'var(--bg-surface)'
+                            : 'transparent',
+                          color: dashedMode
+                            ? 'var(--color-fs)'
+                            : 'var(--text-muted)',
+                          boxShadow: dashedMode ? 'var(--shadow-sm)' : 'none',
+                        }}
+                      >
+                        <svg width="14" height="6" viewBox="0 0 14 6" aria-hidden="true">
+                          <line
+                            x1="1"
+                            y1="3"
+                            x2="13"
+                            y2="3"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeDasharray="3 2.5"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                        <span>虚线</span>
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+
+                {/* 图形填充模式（方框/圆形/菱形或手动打开时显示） */}
+                {tool === 'rect' ||
+                tool === 'ellipse' ||
+                tool === 'diamond' ||
+                tool === 'select' ? (
+                  <div
+                    className="flex items-center gap-0.5 rounded-[9px] p-0.5"
+                    style={{ backgroundColor: 'var(--bg-subtle)' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setFilledShape(true)}
+                      title="图形浅色填充"
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: filledShape
+                          ? 'var(--bg-surface)'
+                          : 'transparent',
+                        color: filledShape
+                          ? 'var(--text-primary)'
+                          : 'var(--text-muted)',
+                        boxShadow: filledShape ? 'var(--shadow-sm)' : 'none',
+                      }}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <rect
+                          x="1.5"
+                          y="1.5"
+                          width="9"
+                          height="9"
+                          rx="2.5"
+                          fill="currentColor"
+                          fillOpacity="0.24"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                        />
+                      </svg>
+                      <span>浅填</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilledShape(false)}
+                      title="图形仅描边镂空"
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: !filledShape
+                          ? 'var(--bg-surface)'
+                          : 'transparent',
+                        color: !filledShape
+                          ? 'var(--text-primary)'
+                          : 'var(--text-muted)',
+                        boxShadow: !filledShape ? 'var(--shadow-sm)' : 'none',
+                      }}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <rect
+                          x="1.5"
+                          y="1.5"
+                          width="9"
+                          height="9"
+                          rx="2.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                        />
+                      </svg>
+                      <span>镂空</span>
+                    </button>
+                  </div>
+                ) : null}
+
+                {/* 图章工具激活时显示当前印章快捷切换 */}
+                {tool === 'stamp' ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-px"
+                      style={{ backgroundColor: 'var(--border-subtle)' }}
+                    />
+                    {(() => {
+                      const activeStamp =
+                        INSPIRATION_STAMP_PRESETS.find(
+                          (s) => s.id === activeStampId,
+                        ) ?? INSPIRATION_STAMP_PRESETS[0]!;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setStampMenuOpen((v) => !v)}
+                          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[11.5px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--bg-subtle)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <span>{activeStamp.emoji}</span>
+                          <span>{activeStamp.label}</span>
+                          <ChevronDown className="h-3 w-3 opacity-60" />
+                        </button>
+                      );
+                    })()}
+                  </>
+                ) : null}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
+
+        {/* 右上角画布辅助胶囊：选中弹样式开关 + 触控笔防误触 + 一键新建灵感卡 */}
+        <div
+          className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-[16px] p-1.5 backdrop-blur-xl"
+          style={{
+            backgroundColor: 'var(--bg-glass)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-md)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const next = !autoOpenInspector;
+              toggleAutoOpenInspector(next);
+              showToast(
+                next
+                  ? '已开启「选中即弹样式」：点击选中元素将在鼠标旁自动展开样式编辑'
+                  : '已关闭选中自动弹窗（点击底部「样式编辑」或右键按需打开）',
+              );
+            }}
+            title={
+              autoOpenInspector
+                ? '选中弹样式已开启：点击单个元素自动在鼠标旁展开样式栏'
+                : '开启后：点击选中单个元素自动在鼠标旁展开样式编辑框'
+            }
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[11px] px-2 text-[11.5px] font-medium transition-colors lg:h-9 lg:px-2.5"
+            style={{
+              backgroundColor: autoOpenInspector
+                ? 'var(--color-char-bg)'
+                : 'transparent',
+              color: autoOpenInspector
+                ? 'var(--color-char)'
+                : 'var(--text-secondary)',
+              border: autoOpenInspector
+                ? '1px solid var(--color-char)'
+                : '1px solid transparent',
+            }}
+          >
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{
+                backgroundColor: autoOpenInspector
+                  ? 'var(--color-char)'
+                  : 'var(--border-strong)',
+              }}
+            />
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">
+              {autoOpenInspector ? '自动样式窗' : '手动样式'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !stylusMode;
+              toggleStylusMode(next);
+              showToast(
+                next
+                  ? '已开启「触控笔优化」：笔绘 + 手指防误触平移 + 压感高频采样'
+                  : '已关闭触控笔防误触模式（手指与笔均可绘制）',
+              );
+            }}
+            title={
+              stylusMode
+                ? '触控笔优化已开启：笔绘/笔尾擦除，手指自动平移防误触'
+                : '开启触控笔优化（平板手写笔防掌压误触 + 压感笔触）'
+            }
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[11px] px-2 text-[11.5px] font-medium transition-colors lg:h-9 lg:px-2.5"
+            style={{
+              backgroundColor: stylusMode
+                ? 'var(--color-loc-bg)'
+                : 'transparent',
+              color: stylusMode ? 'var(--color-loc)' : 'var(--text-secondary)',
+              border: stylusMode
+                ? '1px solid var(--color-loc)'
+                : '1px solid transparent',
+            }}
+          >
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{
+                backgroundColor: stylusMode
+                  ? 'var(--color-loc)'
+                  : 'var(--border-strong)',
+              }}
+            />
+            <PenTool className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">
+              {stylusMode ? '笔绘防误触' : '触控笔'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleQuickCreateCard}
+            title="在画布中心快速新建一张灵感卡片"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[11px] px-2.5 text-[11.5px] font-medium transition-opacity hover:opacity-90 lg:h-9"
+            style={{
+              backgroundColor: 'var(--color-stage-bg)',
+              color: 'var(--color-stage)',
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">灵感卡</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 无限画布世界层（GPU translate3d 零卡顿合成） */}
+      <div
+        className="pointer-events-none absolute inset-0 origin-top-left"
+        style={{
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+          willChange: 'transform',
+        }}
+      >
+        {/* 0. 归类分组框（位于最底层，拖动顶栏可整体带动框内所有元素） */}
+        {(data.groups ?? []).map((grp) => {
+          const col = resolveInspirationColor(grp.colorToken, grp.customColor);
+          const isEditingTitle = editingGroupId === grp.id;
+          return (
+            <div
+              key={grp.id}
+              data-icanvas-item="1"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  target: { kind: 'group', id: grp.id },
+                  label: `分组框 · ${grp.title}`,
+                });
+              }}
+              className="pointer-events-none absolute rounded-[20px]"
+              style={{
+                left: grp.x,
+                top: grp.y,
+                width: grp.width,
+                height: grp.height,
+                backgroundColor: col.bg,
+                border: `1.5px dashed ${col.color}`,
+              }}
+            >
+              <div
+                onPointerDown={(e) => {
+                  if (tool !== 'select' || e.button === 2) return;
+                  e.stopPropagation();
+                  const insideRefs: CanvasObjRef[] = [];
+                  const allRefs: CanvasObjRef[] = [
+                    ...data.cards.map((c) => ({ kind: 'card' as const, id: c.id })),
+                    ...data.shapes.map((s) => ({ kind: 'shape' as const, id: s.id })),
+                    ...data.arrows.map((a) => ({ kind: 'arrow' as const, id: a.id })),
+                    ...data.texts.map((t) => ({ kind: 'text' as const, id: t.id })),
+                    ...data.stamps.map((s) => ({ kind: 'stamp' as const, id: s.id })),
+                    ...data.strokes.map((s) => ({ kind: 'stroke' as const, id: s.id })),
+                  ];
+                  for (const ref of allRefs) {
+                    const b = getObjectBounds(ref);
+                    if (!b) continue;
+                    const cx = b.x + b.w / 2;
+                    const cy = b.y + b.h / 2;
+                    if (
+                      cx >= grp.x &&
+                      cx <= grp.x + grp.width &&
+                      cy >= grp.y &&
+                      cy <= grp.y + grp.height
+                    ) {
+                      insideRefs.push(ref);
+                    }
+                  }
+                  dragStateRef.current = {
+                    kind: 'group',
+                    id: grp.id,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    origX: grp.x,
+                    origY: grp.y,
+                    multiOrigins: snapshotMultiOrigins(insideRefs),
+                  };
+                }}
+                className="pointer-events-auto flex cursor-move items-center justify-between gap-2 px-3.5 py-2"
+              >
+                {isEditingTitle ? (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={grp.title}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      updateGroup(scopeKey, grp.id, { title: e.target.value })
+                    }
+                    onBlur={() => setEditingGroupId(null)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === 'Escape') {
+                        setEditingGroupId(null);
+                      }
+                    }}
+                    className="font-serif-literary min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] font-semibold outline-none select-text"
+                    style={{ color: col.color }}
+                  />
+                ) : (
+                  <span
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setEditingGroupId(grp.id);
+                    }}
+                    title="双击改名，拖动可整体移动框内所有元素"
+                    className="font-serif-literary truncate text-[13px] font-semibold"
+                    style={{ color: col.color }}
+                  >
+                    {grp.title}
+                  </span>
+                )}
+
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="flex shrink-0 items-center gap-1"
+                >
+                  {COLOR_KEYS.map((tk) => {
+                    const dotColor =
+                      swatchColors[tk] || INSPIRATION_COLORS[tk].color;
+                    const active =
+                      grp.colorToken === tk &&
+                      (grp.customColor ?? '') === (swatchColors[tk] ?? '');
+                    return (
+                      <button
+                        key={tk}
+                        type="button"
+                        onClick={() =>
+                          updateGroup(scopeKey, grp.id, {
+                            colorToken: tk,
+                            customColor: swatchColors[tk] || undefined,
+                          })
+                        }
+                        onContextMenu={(e) =>
+                          openSwatchCustomizer(e, tk, {
+                            kind: 'group',
+                            id: grp.id,
+                          })
+                        }
+                        title={`${INSPIRATION_COLORS[tk].label} · 右键自定义此色`}
+                        className="h-3 w-3 cursor-pointer rounded-full transition-transform hover:scale-125"
+                        style={{
+                          backgroundColor: dotColor,
+                          opacity: active ? 1 : 0.45,
+                        }}
+                      />
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteGroup(scopeKey, grp.id);
+                      showToast(`已解散分组框「${grp.title}」（框内元素保留）`);
+                    }}
+                    title="解散分组框"
+                    className="ml-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-surface)]"
+                    style={{ color: col.color }}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* 矢量图层：图形、自由画笔、自由箭头、四向卡片独立连线 */}
+        <svg
+          className="pointer-events-none absolute top-0 left-0 overflow-visible"
+          width="1"
+          height="1"
+        >
+          {/* 1. 矢量图形 */}
+          {data.shapes.map((sh) => {
+            const col = resolveInspirationColor(sh.colorToken, sh.customColor);
+            const isSel = selectedKeySet.has(`shape:${sh.id}`);
+            const sw = sh.strokeWidth ?? 2;
+            return (
+              <g
+                key={sh.id}
+                data-icanvas-item="1"
+                className="pointer-events-auto cursor-move"
+                onPointerDown={(e) =>
+                  handleObjectPointerDown(e, { kind: 'shape', id: sh.id })
+                }
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setEditingShapeId(sh.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContextMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    target: { kind: 'shape', id: sh.id },
+                    label:
+                      sh.kind === 'rect'
+                        ? '矩形图形'
+                        : sh.kind === 'ellipse'
+                          ? '圆形图形'
+                          : '菱形图形',
+                  });
+                }}
+              >
+                {sh.kind === 'rect' ? (
+                  <rect
+                    x={sh.x}
+                    y={sh.y}
+                    width={sh.width}
+                    height={sh.height}
+                    rx={14}
+                    fill={sh.filled ? col.bg : 'transparent'}
+                    stroke={col.color}
+                    strokeWidth={isSel ? sw + 1 : sw}
+                    strokeDasharray={sh.dashed ? '6 4' : undefined}
+                  />
+                ) : sh.kind === 'ellipse' ? (
+                  <ellipse
+                    cx={sh.x + sh.width / 2}
+                    cy={sh.y + sh.height / 2}
+                    rx={sh.width / 2}
+                    ry={sh.height / 2}
+                    fill={sh.filled ? col.bg : 'transparent'}
+                    stroke={col.color}
+                    strokeWidth={isSel ? sw + 1 : sw}
+                    strokeDasharray={sh.dashed ? '6 4' : undefined}
+                  />
+                ) : (
+                  <polygon
+                    points={`${sh.x + sh.width / 2},${sh.y} ${sh.x + sh.width},${sh.y + sh.height / 2} ${sh.x + sh.width / 2},${sh.y + sh.height} ${sh.x},${sh.y + sh.height / 2}`}
+                    fill={sh.filled ? col.bg : 'transparent'}
+                    stroke={col.color}
+                    strokeWidth={isSel ? sw + 1 : sw}
+                    strokeDasharray={sh.dashed ? '6 4' : undefined}
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          {/* 2. 自由画笔路径 */}
+          {data.strokes.map((st) => {
+            const col = resolveInspirationColor(st.colorToken, st.customColor);
+            const isSel = selectedKeySet.has(`stroke:${st.id}`);
+            return (
+              <g
+                key={st.id}
+                data-icanvas-item="1"
+                className="pointer-events-auto cursor-pointer"
+                onPointerDown={(e) =>
+                  handleObjectPointerDown(e, { kind: 'stroke', id: st.id })
+                }
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContextMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    target: { kind: 'stroke', id: st.id },
+                    label: '手绘画笔路径',
+                  });
+                }}
+              >
+                <path
+                  d={buildSmoothPath(st.points)}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={Math.max(12, st.strokeWidth + 8)}
+                />
+                <path
+                  d={buildSmoothPath(st.points)}
+                  fill="none"
+                  stroke={col.color}
+                  strokeWidth={isSel ? st.strokeWidth + 1.5 : st.strokeWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+            );
+          })}
+
+          {/* 3. 自由箭头（箭杆自动内缩衔接燕尾箭镞，绝不出头，支持两端拖拽） */}
+          {data.arrows.map((ar) => {
+            const col = resolveInspirationColor(ar.colorToken, ar.customColor);
+            const isSel = selectedKeySet.has(`arrow:${ar.id}`);
+            const sw = ar.strokeWidth ?? 2;
+            const visualSw = isSel ? sw + 0.8 : sw;
+            const headSize = Math.max(12, visualSw * 3.1 + 7);
+            const shaft = shortenArrowLine(
+              ar.x1,
+              ar.y1,
+              ar.x2,
+              ar.y2,
+              headSize,
+              ar.arrowMode,
+            );
+            return (
+              <g
+                key={ar.id}
+                data-icanvas-item="1"
+                className="pointer-events-auto cursor-move"
+                onPointerDown={(e) =>
+                  handleObjectPointerDown(e, { kind: 'arrow', id: ar.id })
+                }
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContextMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    target: { kind: 'arrow', id: ar.id },
+                    label: '自由箭头',
+                  });
+                }}
+              >
+                <line
+                  x1={ar.x1}
+                  y1={ar.y1}
+                  x2={ar.x2}
+                  y2={ar.y2}
+                  stroke="transparent"
+                  strokeWidth={16}
+                />
+                <line
+                  x1={shaft.lx1}
+                  y1={shaft.ly1}
+                  x2={shaft.lx2}
+                  y2={shaft.ly2}
+                  stroke={col.color}
+                  strokeWidth={visualSw}
+                  strokeDasharray={ar.dashed ? '7 5' : undefined}
+                  strokeLinecap="round"
+                />
+                {ar.arrowMode === 'end' || ar.arrowMode === 'both' ? (
+                  <path
+                    d={buildArrowHeadPath(ar.x1, ar.y1, ar.x2, ar.y2, headSize)}
+                    fill={col.color}
+                    stroke={col.color}
+                    strokeWidth={Math.min(1.2, visualSw * 0.3)}
+                    strokeLinejoin="round"
+                  />
+                ) : null}
+                {ar.arrowMode === 'start' || ar.arrowMode === 'both' ? (
+                  <path
+                    d={buildArrowHeadPath(ar.x2, ar.y2, ar.x1, ar.y1, headSize)}
+                    fill={col.color}
+                    stroke={col.color}
+                    strokeWidth={Math.min(1.2, visualSw * 0.3)}
+                    strokeLinejoin="round"
+                  />
+                ) : null}
+                {isSel ? (
+                  <>
+                    <circle
+                      cx={ar.x1}
+                      cy={ar.y1}
+                      r={6}
+                      fill="var(--bg-surface)"
+                      stroke={col.color}
+                      strokeWidth={2}
+                      className="cursor-grab"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        dragStateRef.current = {
+                          kind: 'arrow-start',
+                          id: ar.id,
+                          startClientX: e.clientX,
+                          startClientY: e.clientY,
+                          origX: ar.x1,
+                          origY: ar.y1,
+                        };
+                      }}
+                    />
+                    <circle
+                      cx={ar.x2}
+                      cy={ar.y2}
+                      r={6}
+                      fill="var(--bg-surface)"
+                      stroke={col.color}
+                      strokeWidth={2}
+                      className="cursor-grab"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        dragStateRef.current = {
+                          kind: 'arrow-end',
+                          id: ar.id,
+                          startClientX: e.clientX,
+                          startClientY: e.clientY,
+                          origX: ar.x2,
+                          origY: ar.y2,
+                        };
+                      }}
+                    />
+                  </>
+                ) : null}
+              </g>
+            );
+          })}
+
+          {/* 4. 独立灵感卡片四向关系连线（绝不写入设定书双链！） */}
+          {data.links.map((lk) => {
+            const src = cardMap.get(lk.sourceCardId);
+            const tgt = cardMap.get(lk.targetCardId);
+            if (!src || !tgt) return null;
+            const sSide = lk.sourceHandle ?? 'right';
+            const tSide = lk.targetHandle ?? 'left';
+            const sp = getCardAnchorPos(src, sSide);
+            const tp = getCardAnchorPos(tgt, tSide);
+            const bez = buildDirectionalBezier(
+              sp.x,
+              sp.y,
+              sSide,
+              tp.x,
+              tp.y,
+              tSide,
+            );
+            const sw = lk.strokeWidth ?? 2;
+            const strokeColor = lk.customColor
+              ? lk.customColor
+              : lk.lineStyle === 'dashed'
+                ? 'var(--color-fs)'
+                : 'var(--border-strong)';
+            return (
+              <g
+                key={lk.id}
+                className="pointer-events-auto cursor-pointer"
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContextMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    target: { kind: 'link', id: lk.id },
+                    label: lk.label ? `连线 · ${lk.label}` : '卡片关系连线',
+                  });
+                }}
+              >
+                <path
+                  d={bez.path}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditingLinkId(lk.id);
+                  }}
+                />
+                <path
+                  d={bez.path}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={sw}
+                  strokeDasharray={lk.lineStyle === 'dashed' ? '6 4' : undefined}
+                />
+                {lk.arrowMode === 'end' || lk.arrowMode === 'both' ? (
+                  <path
+                    d={buildArrowHeadPath(
+                      bez.c2x,
+                      bez.c2y,
+                      tp.x,
+                      tp.y,
+                      Math.max(11, sw * 3 + 6),
+                    )}
+                    fill={strokeColor}
+                    stroke={strokeColor}
+                    strokeWidth={0.8}
+                    strokeLinejoin="round"
+                  />
+                ) : null}
+                {lk.arrowMode === 'start' || lk.arrowMode === 'both' ? (
+                  <path
+                    d={buildArrowHeadPath(
+                      bez.c1x,
+                      bez.c1y,
+                      sp.x,
+                      sp.y,
+                      Math.max(11, sw * 3 + 6),
+                    )}
+                    fill={strokeColor}
+                    stroke={strokeColor}
+                    strokeWidth={0.8}
+                    strokeLinejoin="round"
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+
+          {/* 5. 正在绘制中的草稿预览 */}
+          {draftStroke.length > 1 ? (
+            <path
+              d={buildSmoothPath(draftStroke)}
+              fill="none"
+              stroke={activeColorStyle.color}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+
+          {draftBox ? (
+            tool === 'arrow' ? (
+              (() => {
+                const draftHeadSize = Math.max(12, strokeWidth * 3.1 + 7);
+                const draftShaft = shortenArrowLine(
+                  draftBox.x1,
+                  draftBox.y1,
+                  draftBox.x2,
+                  draftBox.y2,
+                  draftHeadSize,
+                  'end',
+                );
+                return (
+                  <g>
+                    <line
+                      x1={draftShaft.lx1}
+                      y1={draftShaft.ly1}
+                      x2={draftShaft.lx2}
+                      y2={draftShaft.ly2}
+                      stroke={activeColorStyle.color}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={dashedMode ? '7 5' : undefined}
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d={buildArrowHeadPath(
+                        draftBox.x1,
+                        draftBox.y1,
+                        draftBox.x2,
+                        draftBox.y2,
+                        draftHeadSize,
+                      )}
+                      fill={activeColorStyle.color}
+                      stroke={activeColorStyle.color}
+                      strokeWidth={Math.min(1.2, strokeWidth * 0.3)}
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                );
+              })()
+            ) : tool === 'ellipse' ? (
+              <ellipse
+                cx={(draftBox.x1 + draftBox.x2) / 2}
+                cy={(draftBox.y1 + draftBox.y2) / 2}
+                rx={Math.abs(draftBox.x2 - draftBox.x1) / 2}
+                ry={Math.abs(draftBox.y2 - draftBox.y1) / 2}
+                fill={filledShape ? activeColorStyle.bg : 'transparent'}
+                stroke={activeColorStyle.color}
+                strokeWidth={strokeWidth}
+                strokeDasharray="5 4"
+              />
+            ) : tool === 'diamond' ? (
+              <polygon
+                points={`${(draftBox.x1 + draftBox.x2) / 2},${Math.min(draftBox.y1, draftBox.y2)} ${Math.max(draftBox.x1, draftBox.x2)},${(draftBox.y1 + draftBox.y2) / 2} ${(draftBox.x1 + draftBox.x2) / 2},${Math.max(draftBox.y1, draftBox.y2)} ${Math.min(draftBox.x1, draftBox.x2)},${(draftBox.y1 + draftBox.y2) / 2}`}
+                fill={filledShape ? activeColorStyle.bg : 'transparent'}
+                stroke={activeColorStyle.color}
+                strokeWidth={strokeWidth}
+                strokeDasharray="5 4"
+              />
+            ) : (
+              <rect
+                x={Math.min(draftBox.x1, draftBox.x2)}
+                y={Math.min(draftBox.y1, draftBox.y2)}
+                width={Math.abs(draftBox.x2 - draftBox.x1)}
+                height={Math.abs(draftBox.y2 - draftBox.y1)}
+                rx={14}
+                fill={filledShape ? activeColorStyle.bg : 'transparent'}
+                stroke={activeColorStyle.color}
+                strokeWidth={strokeWidth}
+                strokeDasharray="5 4"
+              />
+            )
+          ) : null}
+
+          {connectingFrom ? (
+            <line
+              x1={connectingFrom.x}
+              y1={connectingFrom.y}
+              x2={connectingFrom.curX}
+              y2={connectingFrom.curY}
+              stroke="var(--color-stage)"
+              strokeWidth={2}
+              strokeDasharray="5 4"
+            />
+          ) : null}
+
+          {selectionBox ? (
+            <rect
+              x={Math.min(selectionBox.x1, selectionBox.x2)}
+              y={Math.min(selectionBox.y1, selectionBox.y2)}
+              width={Math.abs(selectionBox.x2 - selectionBox.x1)}
+              height={Math.abs(selectionBox.y2 - selectionBox.y1)}
+              rx={8}
+              fill="var(--color-char-bg)"
+              stroke="var(--color-char)"
+              strokeWidth={1.5}
+              strokeDasharray="5 4"
+            />
+          ) : null}
+        </svg>
+
+        {/* 图形中心文字标签 & 选中态缩放手柄 */}
+        {data.shapes.map((sh) => {
+          const col = resolveInspirationColor(sh.colorToken, sh.customColor);
+          const isSel = selectedKeySet.has(`shape:${sh.id}`);
+          const isEditLbl = editingShapeId === sh.id;
+          if (!isSel && !sh.label && !isEditLbl) return null;
+          return (
+            <div
+              key={`sh-overlay-${sh.id}`}
+              data-icanvas-item="1"
+              className="pointer-events-none absolute flex items-center justify-center"
+              style={{
+                left: sh.x,
+                top: sh.y,
+                width: sh.width,
+                height: sh.height,
+              }}
+            >
+              {isEditLbl ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={sh.label ?? ''}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    updateShape(scopeKey, sh.id, { label: e.target.value })
+                  }
+                  onBlur={() => setEditingShapeId(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingShapeId(null);
+                    }
+                  }}
+                  placeholder="图形文字…"
+                  className="pointer-events-auto font-serif-literary w-[85%] border-0 bg-transparent text-center text-[13px] font-medium outline-none select-text"
+                  style={{ color: col.color }}
+                />
+              ) : sh.label ? (
+                <span
+                  className="font-serif-literary px-2 text-center text-[13px] font-medium"
+                  style={{ color: col.color }}
+                >
+                  {sh.label}
+                </span>
+              ) : null}
+
+              {isSel ? (
+                <div
+                  title="拖拽调整图形尺寸"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    dragStateRef.current = {
+                      kind: 'resize-shape',
+                      id: sh.id,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      origX: sh.x,
+                      origY: sh.y,
+                      origW: sh.width,
+                      origH: sh.height,
+                    };
+                  }}
+                  className="pointer-events-auto absolute -right-1.5 -bottom-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-full"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: `2px solid ${col.color}`,
+                  }}
+                />
+              ) : null}
+            </div>
+          );
+        })}
+
+        {/* 独立卡片连线文字标签按钮 */}
+        {data.links.map((lk) => {
+          const src = cardMap.get(lk.sourceCardId);
+          const tgt = cardMap.get(lk.targetCardId);
+          if (!src || !tgt) return null;
+          const sSide = lk.sourceHandle ?? 'right';
+          const tSide = lk.targetHandle ?? 'left';
+          const sp = getCardAnchorPos(src, sSide);
+          const tp = getCardAnchorPos(tgt, tSide);
+          const bez = buildDirectionalBezier(sp.x, sp.y, sSide, tp.x, tp.y, tSide);
+          return (
+            <button
+              key={`lbl-${lk.id}`}
+              type="button"
+              data-icanvas-item="1"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditingLinkId(lk.id);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  target: { kind: 'link', id: lk.id },
+                  label: lk.label || '灵感连线',
+                });
+              }}
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-transform hover:scale-105"
+              style={{
+                left: bez.midX,
+                top: bez.midY,
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                color: lk.label ? 'var(--text-secondary)' : 'var(--text-muted)',
+                boxShadow: 'var(--shadow-sm)',
+              }}
+            >
+              {lk.label || '关联'}
+            </button>
+          );
+        })}
+
+        {/* 自由文字标注 */}
+        {data.texts.map((item) => {
+          const col = resolveInspirationColor(item.colorToken, item.customColor);
+          const isSel = selectedKeySet.has(`text:${item.id}`);
+          const isEdit = editingTextId === item.id;
+          return (
+            <div
+              key={item.id}
+              data-icanvas-item="1"
+              onPointerDown={(e) =>
+                handleObjectPointerDown(e, { kind: 'text', id: item.id }, isEdit)
+              }
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setEditingTextId(item.id);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  target: { kind: 'text', id: item.id },
+                  label: `文字 · ${item.text.slice(0, 10)}`,
+                });
+              }}
+              className="pointer-events-auto absolute min-w-[64px] cursor-move rounded-lg px-2 py-1"
+              style={{
+                left: item.x,
+                top: item.y,
+                border: isSel
+                  ? '1px dashed var(--border-strong)'
+                  : '1px solid transparent',
+              }}
+            >
+              {isEdit ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={item.text}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    updateText(scopeKey, item.id, { text: e.target.value })
+                  }
+                  onBlur={() => setEditingTextId(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingTextId(null);
+                    }
+                  }}
+                  className="font-serif-literary border-0 bg-transparent p-0 font-medium outline-none select-text"
+                  style={{ fontSize: item.fontSize, color: col.color }}
+                />
+              ) : (
+                <span
+                  className="font-serif-literary font-medium whitespace-pre"
+                  style={{ fontSize: item.fontSize, color: col.color }}
+                >
+                  {item.text || '空白文字'}
+                </span>
+              )}
+            </div>
+          );
+        })}
+
+        {/* 灵感图章（支持缩放、改色、双击改字、右键删除） */}
+        {data.stamps.map((st) => {
+          const col = resolveInspirationColor(st.colorToken, st.customColor);
+          const isSel = selectedKeySet.has(`stamp:${st.id}`);
+          const isEdit = editingStampId === st.id;
+          const sc = st.scale ?? 1;
+          return (
+            <div
+              key={st.id}
+              data-icanvas-item="1"
+              onPointerDown={(e) =>
+                handleObjectPointerDown(e, { kind: 'stamp', id: st.id }, isEdit)
+              }
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setEditingStampId(st.id);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  target: { kind: 'stamp', id: st.id },
+                  label: `图章 · ${st.emoji} ${st.label}`,
+                });
+              }}
+              className="pointer-events-auto absolute inline-flex origin-top-left cursor-move items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold"
+              style={{
+                left: st.x,
+                top: st.y,
+                transform: `scale(${sc})`,
+                backgroundColor: col.bg,
+                color: col.color,
+                border: isSel
+                  ? `1.5px solid ${col.color}`
+                  : '1px solid var(--border-subtle)',
+                boxShadow: 'var(--shadow-sm)',
+              }}
+            >
+              <span>{st.emoji}</span>
+              {isEdit ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={st.label}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    updateStamp(scopeKey, st.id, { label: e.target.value })
+                  }
+                  onBlur={() => setEditingStampId(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingStampId(null);
+                    }
+                  }}
+                  className="w-[82px] border-0 bg-transparent p-0 text-[12px] font-semibold outline-none select-text"
+                  style={{ color: col.color }}
+                />
+              ) : (
+                <span>{st.label}</span>
+              )}
+            </div>
+          );
+        })}
+
+        {/* 独立灵感卡片（支持单向关联设定、正文直显卡片内、纯光标编辑、四向锚点连线、虚化缩放） */}
+        {data.cards.map((card) => {
+          const col = resolveInspirationColor(card.colorToken, card.customColor);
+          const isSel = selectedKeySet.has(`card:${card.id}`);
+          const isEdit = editingCardId === card.id;
+          const isResizing = resizingCard?.cardId === card.id;
+          const linkedEntity = card.linkedEntityId
+            ? (entityMap.get(card.linkedEntityId) ?? null)
+            : null;
+          const displayTitle = linkedEntity ? linkedEntity.name : card.title;
+          const displayRole = linkedEntity
+            ? linkedEntity.summary ||
+              resolveEntityCategory(codexMeta, linkedEntity).label
+            : card.role;
+
+          return (
+            <div
+              key={card.id}
+              data-icanvas-item="1"
+              onPointerDown={(e) =>
+                handleObjectPointerDown(e, { kind: 'card', id: card.id }, isEdit)
+              }
+              onPointerUp={(e) => {
+                if (connectingFrom && connectingFrom.cardId !== card.id) {
+                  e.stopPropagation();
+                  const pt = screenToCanvas(e.clientX, e.clientY);
+                  const targetSide = pickNearestAnchor(card, pt.x, pt.y);
+                  const created = addLink(
+                    scopeKey,
+                    connectingFrom.cardId,
+                    card.id,
+                    connectingFrom.side,
+                    targetSide,
+                  );
+                  setConnectingFrom(null);
+                  if (created) {
+                    setEditingLinkId(created.id);
+                    showToast('已建立独立灵感连线（不影响设定集）');
+                  }
+                }
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setEditingCardId(card.id);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  target: { kind: 'card', id: card.id },
+                  label: displayTitle || '灵感卡片',
+                });
+              }}
+              className="group pointer-events-auto absolute flex cursor-move flex-col rounded-[16px] px-3.5 py-3"
+              style={{
+                left: card.x,
+                top: card.y,
+                width: card.width,
+                height: card.height,
+                backgroundColor: 'var(--bg-surface)',
+                border: isResizing
+                  ? '1px solid transparent'
+                  : isSel
+                    ? '1.5px solid var(--text-primary)'
+                    : '1px solid var(--border-subtle)',
+                boxShadow: isSel ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+              }}
+            >
+              {/* 缩放虚线预览（背景原卡片柔和虚化，零闪屏） */}
+              {isResizing && resizingCard ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-0 z-20 flex flex-col rounded-[16px] px-3.5 py-3 backdrop-blur-[2px]"
+                  style={{
+                    width: resizingCard.width,
+                    height: resizingCard.height,
+                    backgroundColor: 'var(--bg-glass)',
+                    border: `1.5px dashed ${col.color}`,
+                    boxShadow: 'var(--shadow-md)',
+                  }}
+                >
+                  <span
+                    className="absolute -top-7 right-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--text-primary)',
+                      color: 'var(--bg-surface)',
+                    }}
+                  >
+                    {resizingCard.width} × {resizingCard.height}
+                  </span>
+                  <div
+                    className="font-serif-literary truncate text-[14.5px] font-semibold"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {displayTitle}
+                  </div>
+                  <div
+                    className="mt-0.5 truncate text-[11px]"
+                    style={{ color: col.color }}
+                  >
+                    {displayRole}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* 卡片主体（缩放时柔和虚化） */}
+              <div
+                className="flex min-h-0 flex-1 flex-col overflow-hidden transition-[opacity,filter] duration-150"
+                style={{
+                  filter: isResizing ? 'blur(2.5px)' : 'none',
+                  opacity: isResizing ? 0.32 : 1,
+                }}
+              >
+                <div className="mb-1 flex shrink-0 items-center justify-between gap-1.5">
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[10.5px] font-semibold"
+                    style={{ backgroundColor: col.bg, color: col.color }}
+                  >
+                    <Lightbulb className="h-2.5 w-2.5" />
+                    {linkedEntity ? '引用设定' : '灵感'}
+                  </span>
+
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEntitySearch('');
+                      setEntityCategoryFilter('all');
+                      setLinkEntityCardId(card.id);
+                    }}
+                    title={
+                      linkedEntity
+                        ? `已单向关联设定「${linkedEntity.name}」（点击更换或解绑）`
+                        : '可选关联设定，自动同步名称与定位'
+                    }
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-opacity ${
+                      linkedEntity
+                        ? 'opacity-90'
+                        : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      color: linkedEntity ? col.color : 'var(--text-secondary)',
+                    }}
+                  >
+                    <Link2 className="h-2.5 w-2.5" />
+                    {linkedEntity ? '已关联' : '关联设定'}
+                  </button>
+                </div>
+
+                {/* 名称 + 定位 + 直接显示在卡片内的灵感正文（纯光标无框编辑） */}
+                {isEdit ? (
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden select-text"
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      value={linkedEntity ? linkedEntity.name : card.title}
+                      readOnly={Boolean(linkedEntity)}
+                      onChange={(e) =>
+                        updateCard(scopeKey, card.id, { title: e.target.value })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditingCardId(null);
+                      }}
+                      placeholder="名称…"
+                      className="font-serif-literary w-full border-0 bg-transparent p-0 text-[14.5px] leading-snug font-semibold outline-none"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                    <input
+                      type="text"
+                      value={linkedEntity ? displayRole : card.role}
+                      readOnly={Boolean(linkedEntity)}
+                      onChange={(e) =>
+                        updateCard(scopeKey, card.id, { role: e.target.value })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditingCardId(null);
+                      }}
+                      placeholder="定位…"
+                      className="w-full border-0 bg-transparent p-0 text-[11px] outline-none"
+                      style={{ color: col.color }}
+                    />
+                    <textarea
+                      value={card.content}
+                      onChange={(e) =>
+                        updateCard(scopeKey, card.id, {
+                          content: e.target.value,
+                        })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditingCardId(null);
+                      }}
+                      placeholder="直接书写灵感正文（不写入设定集）…"
+                      className="mt-1 min-h-[36px] w-full flex-1 resize-none border-0 bg-transparent p-0 text-[12px] leading-relaxed outline-none"
+                      style={{ color: 'var(--text-secondary)' }}
+                    />
+                  </div>
+                ) : (
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <div
+                      className="font-serif-literary truncate text-[14.5px] leading-snug font-semibold"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {displayTitle}
+                    </div>
+                    {displayRole ? (
+                      <div
+                        className="mt-0.5 truncate text-[11px]"
+                        style={{ color: col.color }}
+                      >
+                        {displayRole}
+                      </div>
+                    ) : null}
+                    {card.content ? (
+                      <p
+                        className="m-0 mt-1.5 flex-1 overflow-hidden text-[12px] leading-relaxed whitespace-pre-wrap"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        {card.content}
+                      </p>
+                    ) : (
+                      <p
+                        className="m-0 mt-1.5 text-[11px] opacity-55"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        双击卡片直接书写灵感内容…
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 四个方向（上/下/左/右）独立关系连线锚点 */}
+              {ANCHOR_SIDES.map((side) => {
+                const posCls =
+                  side === 'top'
+                    ? '-top-2 left-1/2 -translate-x-1/2'
+                    : side === 'bottom'
+                      ? '-bottom-2 left-1/2 -translate-x-1/2'
+                      : side === 'left'
+                        ? 'top-1/2 -left-2 -translate-y-1/2'
+                        : 'top-1/2 -right-2 -translate-y-1/2';
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    title="按住拖到另一张灵感卡的任意锚点建立连线"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const ap = getCardAnchorPos(card, side);
+                      setConnectingFrom({
+                        cardId: card.id,
+                        side,
+                        x: ap.x,
+                        y: ap.y,
+                        curX: ap.x,
+                        curY: ap.y,
+                      });
+                    }}
+                    onPointerUp={(e) => {
+                      if (connectingFrom && connectingFrom.cardId !== card.id) {
+                        e.stopPropagation();
+                        const created = addLink(
+                          scopeKey,
+                          connectingFrom.cardId,
+                          card.id,
+                          connectingFrom.side,
+                          side,
+                        );
+                        setConnectingFrom(null);
+                        if (created) {
+                          setEditingLinkId(created.id);
+                          showToast('已建立独立灵感连线（不影响设定集）');
+                        }
+                      }
+                    }}
+                    className={`absolute z-30 h-3.5 w-3.5 cursor-crosshair rounded-full transition-opacity ${posCls} ${
+                      connectingFrom
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: `2px solid ${col.color}`,
+                    }}
+                  />
+                );
+              })}
+
+              {/* 右下角缩放手柄（增大触控/手写笔热区至 24×24） */}
+              <div
+                title="拖拽缩放卡片大小"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setSelectedItems([{ kind: 'card', id: card.id }]);
+                  dragStateRef.current = {
+                    kind: 'resize-card',
+                    id: card.id,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    origX: card.x,
+                    origY: card.y,
+                    origW: card.width,
+                    origH: card.height,
+                  };
+                }}
+                className="absolute -right-2.5 -bottom-2.5 z-30 flex h-6 w-6 touch-none cursor-nwse-resize items-center justify-center opacity-50 transition-opacity group-hover:opacity-100"
+                style={{ touchAction: 'none' }}
+              >
+                <span
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: `2px solid ${col.color}`,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 单选属性微调悬浮栏（出现在鼠标旁边 · 去掉图形互换 · 右键色点/粗细可自定义） */}
+      {inspectedObj &&
+      inspectorAnchor &&
+      !isDraggingCanvasItem &&
+      !editingCardId &&
+      !editingTextId &&
+      !editingShapeId &&
+      !editingStampId ? (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          className="fixed z-40 flex max-w-[92vw] flex-wrap items-center gap-1.5 rounded-[14px] px-2.5 py-1.5 text-[11.5px] backdrop-blur-xl"
+          style={{
+            left: Math.min(
+              Math.max(12, inspectorAnchor.x + 14),
+              typeof window !== 'undefined' ? window.innerWidth - 360 : inspectorAnchor.x + 14,
+            ),
+            top: Math.min(
+              Math.max(66, inspectorAnchor.y + 14),
+              typeof window !== 'undefined' ? window.innerHeight - 92 : inspectorAnchor.y + 14,
+            ),
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          {/* 配色（6 色点，左键选用 · 右键自定义此色） */}
+          <div className="flex items-center gap-1">
+            {COLOR_KEYS.map((tk) => {
+              const dotColor = swatchColors[tk] || INSPIRATION_COLORS[tk].color;
+              const active =
+                inspectedObj.item.colorToken === tk &&
+                (inspectedObj.item.customColor ?? '') ===
+                  (swatchColors[tk] ?? '');
+              return (
+                <button
+                  key={tk}
+                  type="button"
+                  onClick={() => {
+                    if (!singleSelected) return;
+                    applyColorToObj(
+                      singleSelected,
+                      tk,
+                      swatchColors[tk] || undefined,
+                    );
+                  }}
+                  onContextMenu={(e) => {
+                    if (!singleSelected) return;
+                    openSwatchCustomizer(e, tk, singleSelected);
+                  }}
+                  title={`${INSPIRATION_COLORS[tk].label} · 右键自定义颜色`}
+                  className="h-3.5 w-3.5 cursor-pointer rounded-full transition-transform hover:scale-110"
+                  style={{
+                    backgroundColor: dotColor,
+                    transform: active ? 'scale(1.25)' : 'scale(1)',
+                    boxShadow: active
+                      ? '0 0 0 1.5px var(--bg-surface), 0 0 0 3px var(--text-primary)'
+                      : 'none',
+                  }}
+                />
+              );
+            })}
+          </div>
+
+          {/* 图形专用：填充/镂空 + 实线/虚线 + 3档粗细（右键自定义） */}
+          {inspectedObj.kind === 'shape' ? (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  updateShape(scopeKey, inspectedObj.item.id, {
+                    filled: !inspectedObj.item.filled,
+                  })
+                }
+                className="cursor-pointer rounded-md px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {inspectedObj.item.filled ? '已填充' : '仅描边'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateShape(scopeKey, inspectedObj.item.id, {
+                    dashed: !inspectedObj.item.dashed,
+                  })
+                }
+                className="cursor-pointer rounded-md px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {inspectedObj.item.dashed ? '虚线框' : '实线框'}
+              </button>
+              <div
+                className="flex items-center gap-0.5 rounded-[7px] p-0.5"
+                style={{ backgroundColor: 'var(--bg-subtle)' }}
+              >
+                {([0, 1, 2] as const).map((slot) => {
+                  const px = widthPresets[slot];
+                  const active = (inspectedObj.item.strokeWidth ?? 2) === px;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() =>
+                        updateShape(scopeKey, inspectedObj.item.id, {
+                          strokeWidth: px,
+                        })
+                      }
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEditingWidthPopover({
+                          slot,
+                          x: e.clientX,
+                          y: e.clientY,
+                          applyToObj: { kind: 'shape', id: inspectedObj.item.id },
+                        });
+                      }}
+                      title={`${WIDTH_SLOT_LABELS[slot]}线 (${px}px) · 右键自定义`}
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px]"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--text-primary)'
+                          : 'transparent',
+                      }}
+                    >
+                      <span
+                        className="w-3 rounded-full"
+                        style={{
+                          height: `${Math.max(1.5, Math.min(6, px))}px`,
+                          backgroundColor: active
+                            ? 'var(--bg-surface)'
+                            : 'var(--text-secondary)',
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+
+          {/* 自由箭头专用：虚实 + 四态箭头 + 3档粗细 */}
+          {inspectedObj.kind === 'arrow' ? (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  updateArrow(scopeKey, inspectedObj.item.id, {
+                    dashed: !inspectedObj.item.dashed,
+                  })
+                }
+                className="cursor-pointer rounded-md px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {inspectedObj.item.dashed ? '┄ 虚线' : '━ 实线'}
+              </button>
+              <div className="flex items-center gap-0.5">
+                {(
+                  [
+                    { id: 'end', label: '→' },
+                    { id: 'start', label: '←' },
+                    { id: 'both', label: '↔' },
+                    { id: 'none', label: '—' },
+                  ] as const
+                ).map((am) => (
+                  <button
+                    key={am.id}
+                    type="button"
+                    onClick={() =>
+                      updateArrow(scopeKey, inspectedObj.item.id, {
+                        arrowMode: am.id,
+                      })
+                    }
+                    className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px]"
+                    style={{
+                      backgroundColor:
+                        inspectedObj.item.arrowMode === am.id
+                          ? 'var(--text-primary)'
+                          : 'var(--bg-subtle)',
+                      color:
+                        inspectedObj.item.arrowMode === am.id
+                          ? 'var(--bg-surface)'
+                          : 'var(--text-secondary)',
+                    }}
+                  >
+                    {am.label}
+                  </button>
+                ))}
+              </div>
+              <div
+                className="flex items-center gap-0.5 rounded-[7px] p-0.5"
+                style={{ backgroundColor: 'var(--bg-subtle)' }}
+              >
+                {([0, 1, 2] as const).map((slot) => {
+                  const px = widthPresets[slot];
+                  const active = (inspectedObj.item.strokeWidth ?? 2) === px;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() =>
+                        updateArrow(scopeKey, inspectedObj.item.id, {
+                          strokeWidth: px,
+                        })
+                      }
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEditingWidthPopover({
+                          slot,
+                          x: e.clientX,
+                          y: e.clientY,
+                          applyToObj: { kind: 'arrow', id: inspectedObj.item.id },
+                        });
+                      }}
+                      title={`${WIDTH_SLOT_LABELS[slot]}线 (${px}px) · 右键自定义`}
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px]"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--text-primary)'
+                          : 'transparent',
+                      }}
+                    >
+                      <span
+                        className="w-3 rounded-full"
+                        style={{
+                          height: `${Math.max(1.5, Math.min(6, px))}px`,
+                          backgroundColor: active
+                            ? 'var(--bg-surface)'
+                            : 'var(--text-secondary)',
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+
+          {/* 画笔专用：3档粗细（右键自定义） */}
+          {inspectedObj.kind === 'stroke' ? (
+            <div
+              className="flex items-center gap-0.5 rounded-[7px] p-0.5"
+              style={{ backgroundColor: 'var(--bg-subtle)' }}
+            >
+              {([0, 1, 2] as const).map((slot) => {
+                const px = widthPresets[slot];
+                const active = inspectedObj.item.strokeWidth === px;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() =>
+                      updateStroke(scopeKey, inspectedObj.item.id, {
+                        strokeWidth: px,
+                      })
+                    }
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setEditingWidthPopover({
+                        slot,
+                        x: e.clientX,
+                        y: e.clientY,
+                        applyToObj: { kind: 'stroke', id: inspectedObj.item.id },
+                      });
+                    }}
+                    title={`${WIDTH_SLOT_LABELS[slot]}线 (${px}px) · 右键自定义`}
+                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px]"
+                    style={{
+                      backgroundColor: active
+                        ? 'var(--text-primary)'
+                        : 'transparent',
+                    }}
+                  >
+                    <span
+                      className="w-3 rounded-full"
+                      style={{
+                        height: `${Math.max(1.5, Math.min(6, px))}px`,
+                        backgroundColor: active
+                          ? 'var(--bg-surface)'
+                          : 'var(--text-secondary)',
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {/* 自由文字专用：字号 */}
+          {inspectedObj.kind === 'text' ? (
+            <div className="flex items-center gap-1">
+              <span style={{ color: 'var(--text-muted)' }}>字号</span>
+              <input
+                type="range"
+                min={12}
+                max={36}
+                step={1}
+                value={inspectedObj.item.fontSize}
+                onChange={(e) =>
+                  updateText(scopeKey, inspectedObj.item.id, {
+                    fontSize: Number(e.target.value),
+                  })
+                }
+                className="w-16 cursor-pointer accent-[var(--text-primary)]"
+              />
+              <span className="tabular-nums">{inspectedObj.item.fontSize}px</span>
+            </div>
+          ) : null}
+
+          {/* 图章专用：大小缩放 */}
+          {inspectedObj.kind === 'stamp' ? (
+            <div className="flex items-center gap-1">
+              <span style={{ color: 'var(--text-muted)' }}>大小</span>
+              <input
+                type="range"
+                min={0.7}
+                max={2.2}
+                step={0.1}
+                value={inspectedObj.item.scale ?? 1}
+                onChange={(e) =>
+                  updateStamp(scopeKey, inspectedObj.item.id, {
+                    scale: Number(e.target.value),
+                  })
+                }
+                className="w-16 cursor-pointer accent-[var(--text-primary)]"
+              />
+              <span className="tabular-nums">
+                {Math.round((inspectedObj.item.scale ?? 1) * 100)}%
+              </span>
+            </div>
+          ) : null}
+
+          {/* 单选卡片也可以加框归类 */}
+          <button
+            type="button"
+            onClick={handleCreateGroupFromSelection}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--color-stage-bg)',
+              color: 'var(--color-stage)',
+            }}
+          >
+            <FolderPlus className="h-3 w-3" />
+            加框
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              deleteObjRef(singleSelected!);
+              setSelectedItems([]);
+              setInspectorAnchor(null);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--danger-bg)',
+              color: 'var(--danger-color)',
+            }}
+          >
+            <Trash2 className="h-3 w-3" />
+            删除
+          </button>
+        </div>
+      ) : null}
+
+      {/* 隐藏原生取色器（右键任意色点直接触发，自定义该色点颜色） */}
+      <input
+        ref={swatchColorInputRef}
+        type="color"
+        aria-label="自定义色点颜色"
+        value={
+          editingSwatchCtx
+            ? swatchColors[editingSwatchCtx.token] || undefined
+            : undefined
+        }
+        onChange={(e) => {
+          const ctx = editingSwatchCtxRef.current ?? editingSwatchCtx;
+          if (!ctx) return;
+          const val = e.target.value;
+          updateSwatchColor(ctx.token, val);
+          if (ctx.targetObj) {
+            applyColorToObj(ctx.targetObj, ctx.token, val);
+          } else {
+            setColorToken(ctx.token);
+          }
+        }}
+        className="pointer-events-none fixed h-0 w-0 opacity-0"
+        style={{
+          left: editingSwatchCtx?.x ?? 0,
+          top: editingSwatchCtx?.y ?? 0,
+        }}
+      />
+
+      {/* 右键自定义线条粗细浮窗 */}
+      {editingWidthPopover ? (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed z-50 flex w-[212px] flex-col gap-2 rounded-[14px] p-3 backdrop-blur-xl"
+          style={{
+            left: Math.min(
+              Math.max(12, editingWidthPopover.x - 100),
+              typeof window !== 'undefined'
+                ? window.innerWidth - 224
+                : editingWidthPopover.x,
+            ),
+            top: Math.min(
+              Math.max(58, editingWidthPopover.y + 12),
+              typeof window !== 'undefined'
+                ? window.innerHeight - 130
+                : editingWidthPopover.y + 12,
+            ),
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          <div className="flex items-center justify-between text-[11.5px]">
+            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              自定义「{WIDTH_SLOT_LABELS[editingWidthPopover.slot]}线」粗细
+            </span>
+            <span
+              className="font-semibold tabular-nums"
+              style={{ color: 'var(--color-stage)' }}
+            >
+              {widthPresets[editingWidthPopover.slot]}px
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0.5}
+            max={14}
+            step={0.5}
+            value={widthPresets[editingWidthPopover.slot]}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              updateWidthPreset(editingWidthPopover.slot, v);
+              if (editingWidthPopover.applyToObj) {
+                applyWidthToObj(editingWidthPopover.applyToObj, v);
+              }
+            }}
+            className="w-full cursor-pointer accent-[var(--text-primary)]"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const defVal = DEFAULT_WIDTH_PRESETS[editingWidthPopover.slot];
+                updateWidthPreset(editingWidthPopover.slot, defVal);
+                if (editingWidthPopover.applyToObj) {
+                  applyWidthToObj(editingWidthPopover.applyToObj, defVal);
+                }
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] hover:bg-[var(--bg-subtle)]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <RotateCcw className="h-3 w-3" />
+              恢复默认 ({DEFAULT_WIDTH_PRESETS[editingWidthPopover.slot]}px)
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingWidthPopover(null)}
+              className="cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium"
+              style={{
+                backgroundColor: 'var(--text-primary)',
+                color: 'var(--bg-surface)',
+              }}
+            >
+              确定
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 单选底部轻量操作胶囊（居中独享底部空间，按需点击「样式编辑」才打开微调浮窗） */}
+      {selectedItems.length === 1 &&
+      inspectedObj &&
+      !inspectorAnchor &&
+      !isDraggingCanvasItem &&
+      !editingCardId &&
+      !editingTextId &&
+      !editingShapeId &&
+      !editingStampId ? (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] backdrop-blur-xl"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            boxShadow: 'var(--shadow-md)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setInspectorAnchor({
+                x: Math.max(20, rect.left - 80),
+                y: Math.max(76, rect.top - 72),
+              });
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--color-char-bg)',
+              color: 'var(--color-char)',
+            }}
+          >
+            样式编辑
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateGroupFromSelection}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--color-stage-bg)',
+              color: 'var(--color-stage)',
+            }}
+          >
+            <FolderPlus className="h-3 w-3" />
+            加框
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              deleteObjRef(singleSelected!);
+              setSelectedItems([]);
+              setInspectorAnchor(null);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 font-medium"
+            style={{
+              backgroundColor: 'var(--danger-bg)',
+              color: 'var(--danger-color)',
+            }}
+          >
+            <Trash2 className="h-3 w-3" />
+            删除
+          </button>
+        </div>
+      ) : null}
+
+      {/* 多选操作浮标（>= 2 个任意元素：整体移动 / 加框归类 / 批量删除） */}
+      {selectedItems.length >= 2 ? (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] backdrop-blur-xl"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          <span
+            className="font-medium tabular-nums"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            已选 {selectedItems.length} 个元素
+          </span>
+          <button
+            type="button"
+            onClick={handleCreateGroupFromSelection}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
+            style={{
+              backgroundColor: 'var(--color-stage-bg)',
+              color: 'var(--color-stage)',
+            }}
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+            加框归类
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const count = selectedItems.length;
+              for (const item of selectedItems) deleteObjRef(item);
+              setSelectedItems([]);
+              showToast(`已移除选中的 ${count} 个元素`);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
+            style={{
+              backgroundColor: 'var(--danger-bg)',
+              color: 'var(--danger-color)',
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            批量移除
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedItems([])}
+            className="cursor-pointer rounded-full px-2 py-1 text-[11px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            取消
+          </button>
+        </div>
+      ) : null}
+
+      {/* 左下角独立缩放与全览视角胶囊（参考 Excalidraw / FigJam 经典布局） */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-auto absolute bottom-3.5 left-3.5 z-20 hidden items-center gap-0.5 rounded-[14px] p-1 backdrop-blur-xl md:flex"
+        style={{
+          backgroundColor: 'var(--bg-glass)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--shadow-sm)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => zoomAroundCenter(zoom * 0.85)}
+          title="缩小画布"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--bg-subtle)]"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomAroundCenter(1)}
+          title="点击重置缩放至 100%"
+          className="inline-flex h-7 min-w-[44px] cursor-pointer items-center justify-center rounded-[9px] px-1.5 text-[11.5px] font-medium tabular-nums transition-colors hover:bg-[var(--bg-subtle)]"
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomAroundCenter(zoom * 1.15)}
+          title="放大画布"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--bg-subtle)]"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+        <span
+          aria-hidden="true"
+          className="mx-0.5 h-4 w-px"
+          style={{ backgroundColor: 'var(--border-subtle)' }}
+        />
+        <button
+          type="button"
+          onClick={handleFitView}
+          title="适配全览（自动居中缩放至全部画布内容）"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--bg-subtle)]"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* 右下角低打扰看板状态徽章（宽屏显示，绝不遮挡底部操作胶囊） */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-auto absolute right-3.5 bottom-3.5 z-20 hidden items-center gap-2 rounded-[14px] px-3 py-1.5 text-[11.5px] backdrop-blur-xl lg:flex"
+        style={{
+          backgroundColor: 'var(--bg-glass)',
+          border: '1px solid var(--border-subtle)',
+          color: 'var(--text-muted)',
+          boxShadow: 'var(--shadow-sm)',
+        }}
+      >
+        <span
+          className="max-w-[140px] truncate font-medium"
+          style={{ color: 'var(--color-stage)' }}
+        >
+          💡 {boardName}
+        </span>
+        <span>·</span>
+        <span className="tabular-nums">{data.cards.length} 卡片</span>
+      </div>
+
+      {/* 右键快捷菜单（支持任意图形/文字/图章/箭头/画笔/卡片/分组框删除与关联） */}
+      <AnimatePresence>
+        {contextMenu ? (
+          <motion.div
+            key="insp-ctx-menu"
+            initial={{ opacity: 0, scale: 0.94, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{ duration: 0.13 }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="fixed z-50 w-[190px] overflow-hidden rounded-[14px] p-1.5 backdrop-blur-xl"
+            style={{
+              left: Math.min(
+                contextMenu.x,
+                typeof window !== 'undefined'
+                  ? window.innerWidth - 204
+                  : contextMenu.x,
+              ),
+              top: Math.min(
+                contextMenu.y,
+                typeof window !== 'undefined'
+                  ? window.innerHeight - 150
+                  : contextMenu.y,
+              ),
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-strong)',
+              boxShadow: 'var(--shadow-lg)',
+            }}
+          >
+            <div
+              className="truncate px-2.5 py-1.5 text-[11px] font-semibold"
+              style={{
+                color: 'var(--text-muted)',
+                borderBottom: '1px solid var(--border-subtle)',
+              }}
+            >
+              {contextMenu.label}
+            </div>
+            <div className="mt-1 flex flex-col gap-0.5">
+              {contextMenu.target.kind !== 'group' &&
+              contextMenu.target.kind !== 'link' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = contextMenu.target as CanvasObjRef;
+                    const ax = contextMenu.x;
+                    const ay = contextMenu.y;
+                    setContextMenu(null);
+                    setSelectedItems([t]);
+                    setInspectorAnchor({ x: ax, y: ay });
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--bg-subtle)]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Sparkles
+                    className="h-3.5 w-3.5"
+                    style={{ color: 'var(--color-char)' }}
+                  />
+                  <span>编辑样式</span>
+                </button>
+              ) : null}
+
+              {contextMenu.target.kind === 'card' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cid = contextMenu.target.id;
+                    setContextMenu(null);
+                    setEntitySearch('');
+                    setEntityCategoryFilter('all');
+                    setLinkEntityCardId(cid);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--bg-subtle)]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Link2
+                    className="h-3.5 w-3.5"
+                    style={{ color: 'var(--color-lore)' }}
+                  />
+                  <span>关联设定（取名与定位）</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const t = contextMenu.target;
+                  setContextMenu(null);
+                  if (t.kind === 'group') {
+                    deleteGroup(scopeKey, t.id);
+                    showToast('已解散分组框（框内元素保留）');
+                  } else if (t.kind === 'link') {
+                    deleteLink(scopeKey, t.id);
+                    showToast('已删除连线');
+                  } else {
+                    deleteObjRef(t);
+                    setSelectedItems((prev) =>
+                      prev.filter((x) => objKey(x) !== objKey(t)),
+                    );
+                    showToast('已删除所选元素');
+                  }
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--danger-bg)]"
+                style={{ color: 'var(--danger-color)' }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>
+                  {contextMenu.target.kind === 'group' ? '解散分组框' : '删除'}
+                </span>
+              </button>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* 灵感卡片单向关联设定弹窗（参考正常白板选入要素弹窗风格：分类筛选 + 搜索 + 设定头像/图标） */}
+      <AnimatePresence>
+        {linkEntityCardId ? (
+          <motion.div
+            key="insp-entity-link-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setLinkEntityCardId(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            style={{ backgroundColor: 'var(--bg-scrim)' }}
+          >
+            <motion.div
+              key="insp-entity-link-dialog"
+              initial={INK_MODAL_INITIAL}
+              animate={INK_MODAL_ANIMATE}
+              exit={INK_MODAL_EXIT}
+              transition={INK_MODAL_TRANSITION}
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[84vh] w-full max-w-[660px] flex-col overflow-hidden rounded-[22px]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                boxShadow: 'var(--shadow-lg)',
+              }}
+            >
+              {/* 顶部标题区 */}
+              <div
+                className="flex shrink-0 items-center justify-between gap-3 px-5 py-4"
+                style={{ borderBottom: '1px solid var(--border-subtle)' }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl"
+                    style={{
+                      backgroundColor: 'var(--color-lore-bg)',
+                      color: 'var(--color-lore)',
+                    }}
+                  >
+                    <Layers className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3
+                      className="font-serif-literary m-0 text-[16px] font-semibold"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      关联设定档案 · {boardName}
+                    </h3>
+                    <p
+                      className="m-0 text-[11.5px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      单向同步所选设定的名称与定位，卡片内灵感正文与连线均不影响设定集
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLinkEntityCardId(null)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* 搜索 + 分类筛选栏 */}
+              <div
+                className="flex shrink-0 flex-col gap-2 px-5 py-3"
+                style={{
+                  backgroundColor: 'var(--bg-base)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl px-3 py-1.5"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <Search
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={entitySearch}
+                      onChange={(e) => setEntitySearch(e.target.value)}
+                      placeholder="搜索角色、地点、修炼体系或自定义设定…"
+                      className="w-full border-0 bg-transparent text-[12.5px] outline-none"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                  </div>
+                  {cardMap.get(linkEntityCardId)?.linkedEntityId ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateCard(scopeKey, linkEntityCardId, {
+                          linkedEntityId: null,
+                        });
+                        setLinkEntityCardId(null);
+                        showToast('已取消关联，可自由修改名称与定位');
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--danger-bg)',
+                        color: 'var(--danger-color)',
+                      }}
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      解除当前关联
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEntityCategoryFilter('all')}
+                    className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                    style={{
+                      backgroundColor:
+                        entityCategoryFilter === 'all'
+                          ? 'var(--text-primary)'
+                          : 'var(--bg-surface)',
+                      color:
+                        entityCategoryFilter === 'all'
+                          ? 'var(--bg-surface)'
+                          : 'var(--text-secondary)',
+                    }}
+                  >
+                    全部
+                  </button>
+                  {bookCategories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setEntityCategoryFilter(cat.id)}
+                      className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor:
+                          entityCategoryFilter === cat.id
+                            ? 'var(--text-primary)'
+                            : 'var(--bg-surface)',
+                        color:
+                          entityCategoryFilter === cat.id
+                            ? 'var(--bg-surface)'
+                            : 'var(--text-secondary)',
+                      }}
+                    >
+                      {cat.icon ? `${cat.icon} ` : ''}
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 设定档案列表（与正常白板选入要素一致的列表卡片） */}
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-5 py-3.5 select-none">
+                {filteredEntities.length === 0 ? (
+                  <div
+                    className="py-10 text-center text-[12.5px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    暂无匹配的设定档案
+                  </div>
+                ) : (
+                  filteredEntities.map((ent) => {
+                    const cat = resolveEntityCategory(codexMeta, ent);
+                    const catSt = COLOR_TOKEN_STYLES[cat.colorToken];
+                    const customIcon =
+                      itemIconMap[`entity:${ent.id}`] ?? cat.icon;
+                    const imgUrl = entityImageMap[ent.id];
+                    const isCur =
+                      cardMap.get(linkEntityCardId)?.linkedEntityId === ent.id;
+                    const DefaultKindIcon =
+                      ent.kind === 'character'
+                        ? User
+                        : ent.kind === 'location'
+                          ? MapPin
+                          : ent.kind === 'lore'
+                            ? BookOpen
+                            : Sparkles;
+                    return (
+                      <button
+                        key={ent.id}
+                        type="button"
+                        onClick={() => {
+                          updateCard(scopeKey, linkEntityCardId, {
+                            linkedEntityId: ent.id,
+                            title: ent.name,
+                            role: ent.summary || cat.label,
+                            colorToken: mapCodexTokenToInspiration(
+                              cat.colorToken,
+                            ),
+                            customColor: undefined,
+                          });
+                          setLinkEntityCardId(null);
+                          showToast(`已单向关联「${ent.name}」的名称与定位`);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                        style={{
+                          backgroundColor: isCur ? catSt.bg : 'var(--bg-base)',
+                          border: `1px solid ${
+                            isCur ? catSt.color : 'var(--border-subtle)'
+                          }`,
+                        }}
+                      >
+                        {imgUrl ? (
+                          <img
+                            src={imgUrl}
+                            alt={ent.name}
+                            className="h-9 w-9 shrink-0 rounded-full object-cover"
+                            style={{ border: `1px solid ${catSt.color}` }}
+                          />
+                        ) : (
+                          <span
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px]"
+                            style={{
+                              backgroundColor: catSt.bg,
+                              color: catSt.color,
+                            }}
+                          >
+                            {customIcon ? (
+                              <span>{customIcon}</span>
+                            ) : (
+                              <DefaultKindIcon className="h-4 w-4" />
+                            )}
+                          </span>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="font-serif-literary truncate text-[13.5px] font-semibold"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {ent.name}
+                            </span>
+                            <span
+                              className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                color: catSt.color,
+                              }}
+                            >
+                              {cat.label}
+                            </span>
+                          </div>
+                          <div
+                            className="mt-0.5 truncate text-[11px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {ent.summary || ent.detailsMd || '设定档案'}
+                          </div>
+                        </div>
+
+                        {isCur ? (
+                          <span
+                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                            style={{
+                              backgroundColor: catSt.color,
+                              color: 'var(--bg-surface)',
+                            }}
+                          >
+                            <Check className="h-3 w-3" />
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* 底部状态条 */}
+              <div
+                className="flex shrink-0 items-center justify-between gap-3 px-5 py-3.5"
+                style={{
+                  backgroundColor: 'var(--bg-base)',
+                  borderTop: '1px solid var(--border-subtle)',
+                }}
+              >
+                <span
+                  className="text-[12px]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  共{' '}
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {filteredEntities.length}
+                  </strong>{' '}
+                  条设定档案 · 点击即可绑定（也可直接从右侧栏拖入画布）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLinkEntityCardId(null)}
+                  className="cursor-pointer rounded-full px-4 py-1.5 text-[12px]"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  关闭
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* 独立灵感连线编辑弹窗（含粗细与自定义颜色） */}
+      <AnimatePresence>
+        {editingLink ? (
+          <motion.div
+            key="ilink-edit-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setEditingLinkId(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+            style={{ backgroundColor: 'var(--backdrop-scrim)' }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[368px] rounded-[20px] p-5"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                boxShadow: 'var(--shadow-lg)',
+              }}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h3
+                  className="font-serif-literary m-0 text-[15px] font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  编辑灵感卡片连线
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingLinkId(null)}
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <input
+                  type="text"
+                  autoFocus
+                  value={editingLink.label}
+                  onChange={(e) =>
+                    updateLink(scopeKey, editingLink.id, {
+                      label: e.target.value,
+                    })
+                  }
+                  placeholder="连线文案（如：情绪递进 / 下一幕）"
+                  className="w-full rounded-[10px] px-3 py-2 text-[13px] outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-base)',
+                    border: '1px solid var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'solid', label: '━━ 实线' },
+                      { id: 'dashed', label: '┄┄ 虚线' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        updateLink(scopeKey, editingLink.id, {
+                          lineStyle: opt.id,
+                        })
+                      }
+                      className="cursor-pointer rounded-[10px] py-1.5 text-[12px] font-medium"
+                      style={{
+                        backgroundColor:
+                          editingLink.lineStyle === opt.id
+                            ? 'var(--bg-subtle)'
+                            : 'var(--bg-base)',
+                        border: `1px solid ${
+                          editingLink.lineStyle === opt.id
+                            ? 'var(--text-primary)'
+                            : 'var(--border-subtle)'
+                        }`,
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { id: 'end', label: '→ 单向' },
+                      { id: 'start', label: '← 反向' },
+                      { id: 'both', label: '↔ 双向' },
+                      { id: 'none', label: '— 无箭头' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        updateLink(scopeKey, editingLink.id, {
+                          arrowMode: opt.id,
+                        })
+                      }
+                      className="cursor-pointer rounded-[9px] py-1.5 text-[11.5px] font-medium"
+                      style={{
+                        backgroundColor:
+                          editingLink.arrowMode === opt.id
+                            ? 'var(--bg-subtle)'
+                            : 'var(--bg-base)',
+                        border: `1px solid ${
+                          editingLink.arrowMode === opt.id
+                            ? 'var(--text-primary)'
+                            : 'var(--border-subtle)'
+                        }`,
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 线条粗细 & 自定义颜色 */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-1 items-center gap-2 text-[11.5px]">
+                    <span style={{ color: 'var(--text-muted)' }}>粗细</span>
+                    <input
+                      type="range"
+                      min={1}
+                      max={8}
+                      step={0.5}
+                      value={editingLink.strokeWidth ?? 2}
+                      onChange={(e) =>
+                        updateLink(scopeKey, editingLink.id, {
+                          strokeWidth: Number(e.target.value),
+                        })
+                      }
+                      className="flex-1 cursor-pointer accent-[var(--text-primary)]"
+                    />
+                    <span className="tabular-nums">
+                      {editingLink.strokeWidth ?? 2}px
+                    </span>
+                  </div>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px]">
+                    <span style={{ color: 'var(--text-muted)' }}>线色</span>
+                    <input
+                      type="color"
+                      value={editingLink.customColor || undefined}
+                      onChange={(e) =>
+                        updateLink(scopeKey, editingLink.id, {
+                          customColor: e.target.value,
+                        })
+                      }
+                      className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                  </label>
+                </div>
+
+                <div className="mt-1 flex items-center justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteLink(scopeKey, editingLink.id);
+                      setEditingLinkId(null);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[12px]"
+                    style={{ color: 'var(--danger-color)' }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    删除连线
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingLinkId(null)}
+                    className="cursor-pointer rounded-[10px] px-4 py-1.5 text-[12px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--text-primary)',
+                      color: 'var(--bg-surface)',
+                    }}
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </main>
+  );
+}

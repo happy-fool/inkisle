@@ -1,0 +1,6 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- InkIsle dark ink theme -->
+    <style name="Theme.inkisle" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#19191B</item>
+    </style>
+</resources>

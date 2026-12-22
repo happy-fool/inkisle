@@ -1,0 +1,1187 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   1. 四大莫兰迪文艺主题色板 (对齐 docs/reference/inkisle.html 并增强层次细腻度)
+   ========================================================================== */
+:root,
+[data-theme="paper"] {
+  --bg-base: #FAF7F2;
+  --bg-surface: #FFFFFF;
+  --bg-glass: rgba(255, 255, 255, 0.84);
+  --bg-subtle: #F2ECE3;
+  --bg-hover: #E8E0D4;
+  --text-primary: #2D2A27;
+  --text-secondary: #6B655E;
+  --text-muted: #9A938A;
+  --border-subtle: #E7DFD3;
+  --border-strong: #D4C9B9;
+  --shadow-sm: 0 2px 8px rgba(45, 42, 39, 0.05);
+  --shadow-md: 0 8px 28px rgba(45, 42, 39, 0.08);
+  --shadow-lg: 0 18px 48px rgba(45, 42, 39, 0.13);
+  --grain-dot-a: rgba(120, 108, 92, 0.045);
+  --grain-dot-b: rgba(120, 108, 92, 0.025);
+  --sheet-ambient: rgba(255, 255, 255, 0.52);
+  --danger-color: #B9574B;
+  --danger-bg: rgba(185, 87, 75, 0.12);
+  --backdrop-scrim: rgba(45, 42, 39, 0.22);
+
+  /* Morandi Semantic Colors */
+  --color-loc: #6A8E77;
+  --color-loc-bg: rgba(106, 142, 119, 0.13);
+  --color-char: #5B7FA1;
+  --color-char-bg: rgba(91, 127, 161, 0.13);
+  --color-lore: #857196;
+  --color-lore-bg: rgba(133, 113, 150, 0.14);
+  --color-fs: #C78748;
+  --color-fs-bg: rgba(199, 135, 72, 0.15);
+  --color-hinted: #8A7899;
+  --color-hinted-bg: rgba(138, 120, 153, 0.15);
+  --color-resolved: #738D92;
+  --color-resolved-bg: rgba(115, 141, 146, 0.15);
+  --color-accent: #4A453F;
+  --color-stage: #9A8444;
+  --color-stage-bg: rgba(154, 132, 68, 0.15);
+
+  /* Map Palette */
+  --map-sea: #F3EFE7;
+  --map-land: #E8E0D1;
+  --map-land-stroke: #C4B8A2;
+  --map-contour: #DFD6C5;
+  --map-ink: #46413B;
+  --map-route-future: #C6BCAD;
+
+  /* Typography Dynamic Variables */
+  --editor-font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "Georgia", serif;
+  --app-literary-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "Georgia", serif;
+  --app-ui-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --editor-font-size: 17.5px;
+  --editor-line-height: 2.08;
+  --editor-page-width: 710px;
+}
+
+[data-theme="ink"] {
+  --bg-base: #19191B;
+  --bg-surface: #212124;
+  --bg-glass: rgba(33, 33, 36, 0.86);
+  --bg-subtle: #29292E;
+  --bg-hover: #333339;
+  --text-primary: #E8E4DC;
+  --text-secondary: #A6A29A;
+  --text-muted: #76736D;
+  --border-subtle: #2F2F35;
+  --border-strong: #42424A;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.48);
+  --grain-dot-a: rgba(232, 228, 220, 0.032);
+  --grain-dot-b: rgba(232, 228, 220, 0.018);
+  --sheet-ambient: rgba(38, 38, 43, 0.42);
+  --danger-color: #D4786D;
+  --danger-bg: rgba(212, 120, 109, 0.16);
+  --backdrop-scrim: rgba(0, 0, 0, 0.45);
+
+  --color-loc: #7EA88E;
+  --color-loc-bg: rgba(126, 168, 142, 0.17);
+  --color-char: #759BC0;
+  --color-char-bg: rgba(117, 155, 192, 0.17);
+  --color-lore: #A58FB8;
+  --color-lore-bg: rgba(165, 143, 184, 0.18);
+  --color-fs: #DA9B5B;
+  --color-fs-bg: rgba(218, 155, 91, 0.18);
+  --color-hinted: #A692B8;
+  --color-hinted-bg: rgba(166, 146, 184, 0.18);
+  --color-resolved: #8BA6AC;
+  --color-resolved-bg: rgba(139, 166, 172, 0.18);
+  --color-accent: #D6D1C7;
+  --color-stage: #C9B77A;
+  --color-stage-bg: rgba(201, 183, 122, 0.17);
+
+  --map-sea: #1C1C20;
+  --map-land: #27272D;
+  --map-land-stroke: #44444E;
+  --map-contour: #2B2B32;
+  --map-ink: #D8D4CC;
+  --map-route-future: #4A4A54;
+}
+
+[data-theme="celadon"] {
+  --bg-base: #EEF3EE;
+  --bg-surface: #F7FAF7;
+  --bg-glass: rgba(247, 250, 247, 0.85);
+  --bg-subtle: #E2EBE2;
+  --bg-hover: #D4E1D4;
+  --text-primary: #223028;
+  --text-secondary: #53665A;
+  --text-muted: #829689;
+  --border-subtle: #D5E2D6;
+  --border-strong: #BACBBF;
+  --shadow-sm: 0 2px 8px rgba(34, 48, 40, 0.05);
+  --shadow-md: 0 8px 28px rgba(34, 48, 40, 0.08);
+  --shadow-lg: 0 18px 48px rgba(34, 48, 40, 0.13);
+  --grain-dot-a: rgba(65, 92, 74, 0.042);
+  --grain-dot-b: rgba(65, 92, 74, 0.022);
+  --sheet-ambient: rgba(247, 250, 247, 0.56);
+  --danger-color: #B45A4F;
+  --danger-bg: rgba(180, 90, 79, 0.12);
+  --backdrop-scrim: rgba(34, 48, 40, 0.22);
+
+  --color-loc: #4D7E62;
+  --color-loc-bg: rgba(77, 126, 98, 0.13);
+  --color-char: #4B7496;
+  --color-char-bg: rgba(75, 116, 150, 0.13);
+  --color-lore: #7C688E;
+  --color-lore-bg: rgba(124, 104, 142, 0.14);
+  --color-fs: #BD7E3F;
+  --color-fs-bg: rgba(189, 126, 63, 0.14);
+  --color-hinted: #7C6A8C;
+  --color-hinted-bg: rgba(124, 106, 140, 0.14);
+  --color-resolved: #627F84;
+  --color-resolved-bg: rgba(98, 127, 132, 0.14);
+  --color-accent: #314A3B;
+  --color-stage: #9A8444;
+  --color-stage-bg: rgba(154, 132, 68, 0.15);
+
+  --map-sea: #E6EFE7;
+  --map-land: #D7E5D9;
+  --map-land-stroke: #A7BFA9;
+  --map-contour: #CEE0D0;
+  --map-ink: #2C4034;
+  --map-route-future: #A8BCA9;
+}
+
+[data-theme="parchment"] {
+  --bg-base: #F3EAD8;
+  --bg-surface: #FAF4E8;
+  --bg-glass: rgba(250, 244, 232, 0.87);
+  --bg-subtle: #E9DEC8;
+  --bg-hover: #DFD0B5;
+  --text-primary: #3A291F;
+  --text-secondary: #705849;
+  --text-muted: #9C8370;
+  --border-subtle: #DFD1B8;
+  --border-strong: #C9B596;
+  --shadow-sm: 0 2px 8px rgba(58, 41, 31, 0.06);
+  --shadow-md: 0 8px 28px rgba(58, 41, 31, 0.09);
+  --shadow-lg: 0 18px 48px rgba(58, 41, 31, 0.15);
+  --grain-dot-a: rgba(102, 76, 52, 0.05);
+  --grain-dot-b: rgba(102, 76, 52, 0.028);
+  --sheet-ambient: rgba(250, 244, 232, 0.56);
+  --danger-color: #B05042;
+  --danger-bg: rgba(176, 80, 66, 0.13);
+  --backdrop-scrim: rgba(58, 41, 31, 0.24);
+
+  --color-loc: #5F8263;
+  --color-loc-bg: rgba(95, 130, 99, 0.14);
+  --color-char: #54728C;
+  --color-char-bg: rgba(84, 114, 140, 0.14);
+  --color-lore: #7E6687;
+  --color-lore-bg: rgba(126, 102, 135, 0.15);
+  --color-fs: #B86E2D;
+  --color-fs-bg: rgba(184, 110, 45, 0.16);
+  --color-hinted: #7E6885;
+  --color-hinted-bg: rgba(126, 104, 133, 0.16);
+  --color-resolved: #6E7E7D;
+  --color-resolved-bg: rgba(110, 126, 125, 0.16);
+  --color-accent: #52392A;
+  --color-stage: #9A8444;
+  --color-stage-bg: rgba(154, 132, 68, 0.15);
+
+  --map-sea: #EDE2CC;
+  --map-land: #E0D0B4;
+  --map-land-stroke: #B89F7B;
+  --map-contour: #D6C4A5;
+  --map-ink: #4A3527;
+  --map-route-future: #BBA688;
+}
+
+[data-theme="mist"] {
+  --bg-base: #EDF2F6;
+  --bg-surface: #F7FAFC;
+  --bg-glass: rgba(247, 250, 252, 0.85);
+  --bg-subtle: #E1E9F0;
+  --bg-hover: #D3DFEA;
+  --text-primary: #222D36;
+  --text-secondary: #516270;
+  --text-muted: #7E8E9B;
+  --border-subtle: #D5DFE8;
+  --border-strong: #BAC9D6;
+  --shadow-sm: 0 2px 8px rgba(34, 45, 54, 0.05);
+  --shadow-md: 0 8px 28px rgba(34, 45, 54, 0.09);
+  --shadow-lg: 0 18px 48px rgba(34, 45, 54, 0.14);
+  --grain-dot-a: rgba(72, 92, 110, 0.042);
+  --grain-dot-b: rgba(72, 92, 110, 0.022);
+  --sheet-ambient: rgba(247, 250, 252, 0.58);
+  --danger-color: #B45750;
+  --danger-bg: rgba(180, 87, 80, 0.12);
+  --backdrop-scrim: rgba(34, 45, 54, 0.24);
+
+  --color-loc: #5A8577;
+  --color-loc-bg: rgba(90, 133, 119, 0.13);
+  --color-char: #4A7296;
+  --color-char-bg: rgba(74, 114, 150, 0.14);
+  --color-lore: #7A6B91;
+  --color-lore-bg: rgba(122, 107, 145, 0.14);
+  --color-fs: #BF8045;
+  --color-fs-bg: rgba(191, 128, 69, 0.15);
+  --color-hinted: #7C6E92;
+  --color-hinted-bg: rgba(124, 110, 146, 0.15);
+  --color-resolved: #647F8A;
+  --color-resolved-bg: rgba(100, 127, 138, 0.15);
+  --color-accent: #324452;
+  --color-stage: #9A8444;
+  --color-stage-bg: rgba(154, 132, 68, 0.15);
+
+  --map-sea: #E5EDF3;
+  --map-land: #D6E1EA;
+  --map-land-stroke: #A2B5C4;
+  --map-contour: #CBD8E3;
+  --map-ink: #2B3B48;
+  --map-route-future: #A5B7C6;
+}
+
+[data-theme="camellia"] {
+  --bg-base: #F6EEEB;
+  --bg-surface: #FCF8F6;
+  --bg-glass: rgba(252, 248, 246, 0.86);
+  --bg-subtle: #ECE0DC;
+  --bg-hover: #E2D1CC;
+  --text-primary: #362726;
+  --text-secondary: #6E5856;
+  --text-muted: #9B8280;
+  --border-subtle: #E6D6D1;
+  --border-strong: #D1BBB4;
+  --shadow-sm: 0 2px 8px rgba(54, 39, 38, 0.05);
+  --shadow-md: 0 8px 28px rgba(54, 39, 38, 0.09);
+  --shadow-lg: 0 18px 48px rgba(54, 39, 38, 0.14);
+  --grain-dot-a: rgba(112, 82, 78, 0.044);
+  --grain-dot-b: rgba(112, 82, 78, 0.024);
+  --sheet-ambient: rgba(252, 248, 246, 0.58);
+  --danger-color: #B4514B;
+  --danger-bg: rgba(180, 81, 75, 0.13);
+  --backdrop-scrim: rgba(54, 39, 38, 0.24);
+
+  --color-loc: #658672;
+  --color-loc-bg: rgba(101, 134, 114, 0.13);
+  --color-char: #5B7A96;
+  --color-char-bg: rgba(91, 122, 150, 0.14);
+  --color-lore: #8B6D8E;
+  --color-lore-bg: rgba(139, 109, 142, 0.14);
+  --color-fs: #C27E47;
+  --color-fs-bg: rgba(194, 126, 71, 0.15);
+  --color-hinted: #8B6E8C;
+  --color-hinted-bg: rgba(139, 110, 140, 0.15);
+  --color-resolved: #77888B;
+  --color-resolved-bg: rgba(119, 136, 139, 0.15);
+  --color-accent: #523937;
+  --color-stage: #9A8444;
+  --color-stage-bg: rgba(154, 132, 68, 0.15);
+
+  --map-sea: #EFE5E1;
+  --map-land: #E3D4CE;
+  --map-land-stroke: #BEA79F;
+  --map-contour: #D9C7C0;
+  --map-ink: #463231;
+  --map-route-future: #C0ABA3;
+}
+
+[data-theme="pine"] {
+  --bg-base: #161E1C;
+  --bg-surface: #1D2724;
+  --bg-glass: rgba(29, 39, 36, 0.87);
+  --bg-subtle: #24312D;
+  --bg-hover: #2E3E39;
+  --text-primary: #E0E8E2;
+  --text-secondary: #A1B2A7;
+  --text-muted: #778A81;
+  --border-subtle: #2C3B36;
+  --border-strong: #3E524B;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.26);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.5);
+  --grain-dot-a: rgba(212, 230, 219, 0.032);
+  --grain-dot-b: rgba(212, 230, 219, 0.018);
+  --sheet-ambient: rgba(31, 43, 39, 0.45);
+  --danger-color: #D47A70;
+  --danger-bg: rgba(212, 122, 112, 0.16);
+  --backdrop-scrim: rgba(6, 12, 10, 0.48);
+
+  --color-loc: #84B095;
+  --color-loc-bg: rgba(132, 176, 149, 0.17);
+  --color-char: #7AA0BE;
+  --color-char-bg: rgba(122, 160, 190, 0.17);
+  --color-lore: #A894BA;
+  --color-lore-bg: rgba(168, 148, 186, 0.18);
+  --color-fs: #D99E61;
+  --color-fs-bg: rgba(217, 158, 97, 0.18);
+  --color-hinted: #A995B9;
+  --color-hinted-bg: rgba(169, 149, 185, 0.18);
+  --color-resolved: #8BA8AA;
+  --color-resolved-bg: rgba(139, 168, 170, 0.18);
+  --color-accent: #C7D8CD;
+  --color-stage: #C9B77A;
+  --color-stage-bg: rgba(201, 183, 122, 0.17);
+
+  --map-sea: #18211F;
+  --map-land: #222F2B;
+  --map-land-stroke: #3F554E;
+  --map-contour: #263530;
+  --map-ink: #D2DDD6;
+  --map-route-future: #455B54;
+}
+
+[data-theme="obsidian"] {
+  --bg-base: #1C1815;
+  --bg-surface: #25201C;
+  --bg-glass: rgba(37, 32, 28, 0.87);
+  --bg-subtle: #2F2823;
+  --bg-hover: #3B322C;
+  --text-primary: #ECE2D6;
+  --text-secondary: #B5A495;
+  --text-muted: #8E7D70;
+  --border-subtle: #38302A;
+  --border-strong: #4F443C;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.52);
+  --grain-dot-a: rgba(236, 226, 214, 0.032);
+  --grain-dot-b: rgba(236, 226, 214, 0.018);
+  --sheet-ambient: rgba(41, 35, 30, 0.46);
+  --danger-color: #D97E70;
+  --danger-bg: rgba(217, 126, 112, 0.16);
+  --backdrop-scrim: rgba(12, 9, 7, 0.5);
+
+  --color-loc: #82A689;
+  --color-loc-bg: rgba(130, 166, 137, 0.17);
+  --color-char: #7C9BB5;
+  --color-char-bg: rgba(124, 155, 181, 0.17);
+  --color-lore: #AC93B8;
+  --color-lore-bg: rgba(172, 147, 184, 0.18);
+  --color-fs: #DD9C59;
+  --color-fs-bg: rgba(221, 156, 89, 0.18);
+  --color-hinted: #AD95B7;
+  --color-hinted-bg: rgba(173, 149, 183, 0.18);
+  --color-resolved: #92A4A2;
+  --color-resolved-bg: rgba(146, 164, 162, 0.18);
+  --color-accent: #DACBB9;
+  --color-stage: #C9B77A;
+  --color-stage-bg: rgba(201, 183, 122, 0.17);
+
+  --map-sea: #1F1A17;
+  --map-land: #2B241F;
+  --map-land-stroke: #4E4239;
+  --map-contour: #302823;
+  --map-ink: #DDD1C3;
+  --map-route-future: #54473E;
+}
+
+[data-theme="gruvbox-light"] {
+  --bg-base: #FBF1C7;
+  --bg-surface: #F9F5D7;
+  --bg-glass: rgba(249, 245, 215, 0.88);
+  --bg-subtle: #EBDBB2;
+  --bg-hover: #D5C4A1;
+  --text-primary: #3C3836;
+  --text-secondary: #665C54;
+  --text-muted: #928374;
+  --border-subtle: #D5C4A1;
+  --border-strong: #BDAE93;
+  --shadow-sm: 0 2px 8px rgba(60, 56, 54, 0.06);
+  --shadow-md: 0 8px 28px rgba(60, 56, 54, 0.1);
+  --shadow-lg: 0 18px 48px rgba(60, 56, 54, 0.16);
+  --grain-dot-a: rgba(124, 111, 100, 0.052);
+  --grain-dot-b: rgba(124, 111, 100, 0.028);
+  --sheet-ambient: rgba(249, 245, 215, 0.68);
+  --danger-color: #9D0006;
+  --danger-bg: rgba(157, 0, 6, 0.12);
+  --backdrop-scrim: rgba(40, 40, 40, 0.28);
+
+  --color-loc: #79740E;
+  --color-loc-bg: rgba(121, 116, 14, 0.14);
+  --color-char: #076678;
+  --color-char-bg: rgba(7, 102, 120, 0.13);
+  --color-lore: #8F3F71;
+  --color-lore-bg: rgba(143, 63, 113, 0.14);
+  --color-fs: #AF3A03;
+  --color-fs-bg: rgba(175, 58, 3, 0.14);
+  --color-hinted: #8F3F71;
+  --color-hinted-bg: rgba(143, 63, 113, 0.14);
+  --color-resolved: #427B58;
+  --color-resolved-bg: rgba(66, 123, 88, 0.15);
+  --color-accent: #504945;
+  --color-stage: #B57614;
+  --color-stage-bg: rgba(181, 118, 20, 0.15);
+
+  --map-sea: #F2E5BC;
+  --map-land: #EBDBB2;
+  --map-land-stroke: #BDAE93;
+  --map-contour: #D5C4A1;
+  --map-ink: #3C3836;
+  --map-route-future: #A89984;
+}
+
+[data-theme="gruvbox-dark"] {
+  --bg-base: #282828;
+  --bg-surface: #32302F;
+  --bg-glass: rgba(50, 48, 47, 0.88);
+  --bg-subtle: #3C3836;
+  --bg-hover: #504945;
+  --text-primary: #EBDBB2;
+  --text-secondary: #BDAE93;
+  --text-muted: #928374;
+  --border-subtle: #3C3836;
+  --border-strong: #504945;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.54);
+  --grain-dot-a: rgba(235, 219, 178, 0.036);
+  --grain-dot-b: rgba(235, 219, 178, 0.018);
+  --sheet-ambient: rgba(50, 48, 47, 0.54);
+  --danger-color: #FB4934;
+  --danger-bg: rgba(251, 73, 52, 0.16);
+  --backdrop-scrim: rgba(20, 18, 17, 0.56);
+
+  --color-loc: #B8BB26;
+  --color-loc-bg: rgba(184, 187, 38, 0.16);
+  --color-char: #83A598;
+  --color-char-bg: rgba(131, 165, 152, 0.17);
+  --color-lore: #D3869B;
+  --color-lore-bg: rgba(211, 134, 155, 0.17);
+  --color-fs: #FE8019;
+  --color-fs-bg: rgba(254, 128, 25, 0.17);
+  --color-hinted: #D3869B;
+  --color-hinted-bg: rgba(211, 134, 155, 0.17);
+  --color-resolved: #8EC07C;
+  --color-resolved-bg: rgba(142, 192, 124, 0.17);
+  --color-accent: #D5C4A1;
+  --color-stage: #FABD2F;
+  --color-stage-bg: rgba(250, 189, 47, 0.17);
+
+  --map-sea: #1D2021;
+  --map-land: #32302F;
+  --map-land-stroke: #665C54;
+  --map-contour: #3C3836;
+  --map-ink: #EBDBB2;
+  --map-route-future: #7C6F64;
+}
+
+/* ==========================================================================
+   2. 基础排版、纸感纹理与极简滚动条
+   ========================================================================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--app-ui-font);
+  transition:
+    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.36s ease;
+}
+
+.font-serif-literary {
+  font-family: var(--app-literary-font);
+}
+
+.paper-grain {
+  background-color: var(--bg-base);
+  background-image:
+    radial-gradient(var(--grain-dot-a) 1px, transparent 0),
+    radial-gradient(var(--grain-dot-b) 1px, transparent 0);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+  transition: background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ==========================================================================
+   3. 呼吸动效与 TipTap 沉浸写作纸面样式
+   ========================================================================== */
+@keyframes inkBreathe {
+  0%, 100% {
+    opacity: 0.48;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+.breath-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--color-loc);
+  animation: inkBreathe 2.8s ease-in-out infinite;
+}
+
+.breath-dot--saving {
+  background-color: var(--color-fs);
+  animation: inkBreathe 0.65s ease-in-out infinite;
+}
+
+.breath-dot--error {
+  background-color: var(--danger-color);
+  animation: none;
+}
+
+/* TipTap ProseMirror 文稿排版 */
+.inkisle-editor .ProseMirror {
+  outline: none;
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  letter-spacing: 0.025em;
+  color: var(--text-primary);
+  min-height: 52vh;
+  caret-color: var(--color-fs);
+  transition: font-size 0.2s ease, line-height 0.2s ease;
+}
+
+.inkisle-chapter-title {
+  font-family: var(--editor-font-family);
+}
+
+.inkisle-editor .ProseMirror p {
+  margin: 0 0 1.32em 0;
+  text-indent: 2em;
+}
+
+.inkisle-editor .ProseMirror h2 {
+  font-size: 21px;
+  font-weight: 600;
+  margin: 1.6em 0 0.8em;
+  text-indent: 0;
+  color: var(--text-primary);
+}
+
+.inkisle-editor .ProseMirror blockquote {
+  margin: 1.2em 0;
+  padding: 0.4em 0 0.4em 1.2em;
+  border-left: 2.5px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.inkisle-editor .ProseMirror blockquote p {
+  text-indent: 0;
+  margin-bottom: 0.4em;
+}
+
+.inkisle-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted);
+  opacity: 0.72;
+  pointer-events: none;
+  height: 0;
+  text-indent: 2em;
+}
+
+@media (max-width: 767px) {
+  .inkisle-editor .ProseMirror {
+    font-size: calc(var(--editor-font-size) - 1px);
+  }
+}
+
+/* 优雅莫兰迪范围滑块 */
+input[type="range"].ink-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"].ink-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+input[type="range"].ink-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  border: 2.5px solid var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  margin-top: -5px;
+  transition: transform 0.16s ease;
+}
+input[type="range"].ink-range::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+/* ==========================================================================
+   4. 正文行内伏笔状态机高亮 & 实体联想胶囊 (Milestone 2)
+   ========================================================================== */
+.ink-fs-mark {
+  padding: 1px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition:
+    background-color 0.28s ease,
+    border-color 0.28s ease,
+    opacity 0.32s ease,
+    filter 0.2s ease;
+}
+
+.ink-fs-mark::before {
+  content: "✦";
+  font-size: 0.66em;
+  margin-right: 3px;
+  vertical-align: 1px;
+  transition: color 0.28s ease, opacity 0.28s ease;
+}
+
+.ink-fs-mark--planted {
+  background-color: var(--color-fs-bg);
+  border-bottom: 1.5px solid var(--color-fs);
+  box-shadow: 0 0 12px var(--color-fs-bg);
+}
+
+.ink-fs-mark--planted::before {
+  color: var(--color-fs);
+}
+
+.ink-fs-mark--hinted {
+  background-color: var(--color-hinted-bg);
+  border-bottom: 1.5px dashed var(--color-hinted);
+}
+
+.ink-fs-mark--hinted::before {
+  color: var(--color-hinted);
+}
+
+.ink-fs-mark--resolved {
+  background-color: transparent;
+  border-bottom: 1.5px dotted var(--color-resolved);
+  opacity: 0.62;
+}
+
+.ink-fs-mark--resolved::before {
+  color: var(--color-resolved);
+  opacity: 0.68;
+}
+
+.ink-fs-mark:hover {
+  filter: brightness(0.95);
+}
+
+/* @角色 / #地点 / #设定 胶囊 */
+.ink-entity-pill {
+  display: inline;
+  padding: 1px 6px;
+  margin: 0 1px;
+  border-radius: 999px;
+  font-size: 0.94em;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.ink-entity-pill--character {
+  background-color: var(--color-char-bg);
+  color: var(--color-char);
+  border-bottom: 1.5px solid var(--color-char);
+}
+
+.ink-entity-pill--location {
+  background-color: var(--color-loc-bg);
+  color: var(--color-loc);
+  border-bottom: 1.5px dashed var(--color-loc);
+}
+
+.ink-entity-pill--lore {
+  background-color: var(--color-lore-bg);
+  color: var(--color-lore);
+  border-bottom: 1.5px dotted var(--color-lore);
+}
+
+.ink-entity-pill:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+/* 正文自动识别已建角色/地点/设定词条（可开关，支持 4 款标注格式） */
+.ink-auto-entity {
+  padding: 1px 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+/* 保持短人名与地名完整，长词仍允许换行，避免撑破手机稿纸。 */
+.ink-entity-pill[data-short-term],
+.ink-auto-entity[data-short-term] {
+  white-space: nowrap;
+}
+
+/* 格式 1：原版浅底高亮（classic · 默认，还原原型清晰色块标注） */
+.inkisle-editor--hl-classic .ink-auto-entity--character {
+  background-color: var(--color-char-bg);
+  color: var(--color-char);
+  border-bottom: 1.5px solid var(--color-char);
+}
+.inkisle-editor--hl-classic .ink-auto-entity--location {
+  background-color: var(--color-loc-bg);
+  color: var(--color-loc);
+  border-bottom: 1.5px dashed var(--color-loc);
+}
+.inkisle-editor--hl-classic .ink-auto-entity--lore {
+  background-color: var(--color-lore-bg);
+  color: var(--color-lore);
+  border-bottom: 1.5px dotted var(--color-lore);
+}
+
+/* 格式 2：细线批注（underline · 极简底线，正文保持原色） */
+.inkisle-editor--hl-underline .ink-auto-entity,
+.inkisle-editor--hl-underline .ink-entity-pill {
+  background-color: transparent;
+  color: inherit;
+  padding: 0 1px 1px;
+  margin: 0;
+  border-radius: 3px;
+}
+.inkisle-editor--hl-underline .ink-auto-entity--character,
+.inkisle-editor--hl-underline .ink-entity-pill--character {
+  border-bottom: 1.5px solid var(--color-char);
+}
+.inkisle-editor--hl-underline .ink-auto-entity--character:hover,
+.inkisle-editor--hl-underline .ink-entity-pill--character:hover {
+  background-color: var(--color-char-bg);
+}
+.inkisle-editor--hl-underline .ink-auto-entity--location,
+.inkisle-editor--hl-underline .ink-entity-pill--location {
+  border-bottom: 1.5px dashed var(--color-loc);
+}
+.inkisle-editor--hl-underline .ink-auto-entity--location:hover,
+.inkisle-editor--hl-underline .ink-entity-pill--location:hover {
+  background-color: var(--color-loc-bg);
+}
+.inkisle-editor--hl-underline .ink-auto-entity--lore,
+.inkisle-editor--hl-underline .ink-entity-pill--lore {
+  border-bottom: 1.5px dotted var(--color-lore);
+}
+.inkisle-editor--hl-underline .ink-auto-entity--lore:hover,
+.inkisle-editor--hl-underline .ink-entity-pill--lore:hover {
+  background-color: var(--color-lore-bg);
+}
+
+/* 格式 3：柔光标记笔（tint · 柔和纸面彩笔底纹，无下划线） */
+.inkisle-editor--hl-tint .ink-auto-entity,
+.inkisle-editor--hl-tint .ink-entity-pill {
+  border-bottom: none;
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: inherit;
+}
+.inkisle-editor--hl-tint .ink-auto-entity--character,
+.inkisle-editor--hl-tint .ink-entity-pill--character {
+  background-color: var(--color-char-bg);
+}
+.inkisle-editor--hl-tint .ink-auto-entity--location,
+.inkisle-editor--hl-tint .ink-entity-pill--location {
+  background-color: var(--color-loc-bg);
+}
+.inkisle-editor--hl-tint .ink-auto-entity--lore,
+.inkisle-editor--hl-tint .ink-entity-pill--lore {
+  background-color: var(--color-lore-bg);
+}
+.inkisle-editor--hl-tint .ink-fs-mark--planted,
+.inkisle-editor--hl-tint .ink-fs-mark--hinted {
+  border-bottom: none;
+  box-shadow: none;
+}
+
+/* 格式 4：圆角徽章（badge · 胶囊描边 + 色彩前缀圆点） */
+.inkisle-editor--hl-badge .ink-auto-entity,
+.inkisle-editor--hl-badge .ink-entity-pill {
+  padding: 1px 7px 1px 6px;
+  margin: 0 1.5px;
+  border-radius: 999px;
+  border-bottom: none;
+  font-size: 0.94em;
+}
+.inkisle-editor--hl-badge .ink-auto-entity::before,
+.inkisle-editor--hl-badge .ink-entity-pill::before {
+  content: "●";
+  font-size: 0.52em;
+  margin-right: 4px;
+  vertical-align: 2px;
+}
+.inkisle-editor--hl-badge .ink-auto-entity--character,
+.inkisle-editor--hl-badge .ink-entity-pill--character {
+  background-color: var(--color-char-bg);
+  color: var(--color-char);
+  box-shadow: inset 0 0 0 1px var(--color-char);
+}
+.inkisle-editor--hl-badge .ink-auto-entity--location,
+.inkisle-editor--hl-badge .ink-entity-pill--location {
+  background-color: var(--color-loc-bg);
+  color: var(--color-loc);
+  box-shadow: inset 0 0 0 1px var(--color-loc);
+}
+.inkisle-editor--hl-badge .ink-auto-entity--lore,
+.inkisle-editor--hl-badge .ink-entity-pill--lore {
+  background-color: var(--color-lore-bg);
+  color: var(--color-lore);
+  box-shadow: inset 0 0 0 1px var(--color-lore);
+}
+
+/* 关闭「正文标注」时的纯文字无干扰阅读态 */
+.inkisle-editor--plain .ink-fs-mark,
+.inkisle-editor--plain .ink-entity-pill,
+.inkisle-editor--plain .ink-auto-entity {
+  background-color: transparent !important;
+  border-bottom-color: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 1 !important;
+}
+
+.inkisle-editor--plain .ink-fs-mark::before,
+.inkisle-editor--plain .ink-auto-entity::before,
+.inkisle-editor--plain .ink-entity-pill::before {
+  display: none;
+}
+
+/* 从抽屉定位到正文时的轻柔呼吸定位动效 */
+@keyframes inkLocatePulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-fs);
+  }
+  45% {
+    box-shadow: 0 0 0 5px var(--color-fs-bg);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ink-locate-pulse {
+  animation: inkLocatePulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+/* 抽屉卡片定位闪烁 */
+@keyframes inkCardFlash {
+  0% {
+    box-shadow: 0 0 0 2.5px var(--color-fs);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ink-card-flash {
+  animation: inkCardFlash 1.5s ease-out;
+}
+
+/* ==========================================================================
+   5. 自由关系白板 React Flow 主题融合样式 (Milestone 3)
+   ========================================================================== */
+.ink-flow-handle {
+  width: 11px !important;
+  height: 11px !important;
+  border-radius: 999px !important;
+  background-color: var(--bg-surface) !important;
+  border: 2px solid var(--border-strong) !important;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease !important;
+}
+
+.ink-flow-handle:hover {
+  transform: scale(1.28);
+  border-color: var(--color-fs) !important;
+  background-color: var(--color-fs) !important;
+}
+
+@media (pointer: coarse) {
+  .ink-flow-handle {
+    width: 15px !important;
+    height: 15px !important;
+  }
+}
+
+.inkisle-flow .react-flow__node {
+  transition: none !important;
+}
+
+.inkisle-flow {
+  container-type: inline-size;
+  --xy-minimap-background-color: var(--bg-surface);
+  --xy-controls-button-background-color: var(--bg-surface);
+}
+
+@container (max-width: 900px) {
+  .inkisle-flow .ink-board-minimap {
+    display: none;
+  }
+}
+
+.inkisle-flow .react-flow__controls {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+}
+
+.inkisle-flow .react-flow__controls-button {
+  background: transparent;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.inkisle-flow .react-flow__controls-button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.inkisle-flow .react-flow__controls-button svg {
+  fill: currentColor;
+}
+
+.inkisle-flow .react-flow__minimap {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  background-color: var(--bg-surface) !important;
+}
+
+.inkisle-flow .react-flow__connection-path {
+  stroke: var(--color-fs);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+/* ==========================================================================
+   6. 世界地图画板动效：路径流动 / 主角位置脉冲 / 伏笔琥珀微光 (Milestone 4)
+   ========================================================================== */
+@keyframes inkRouteFlow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ink-map-route-flow {
+  stroke-dasharray: 7 5;
+  animation: inkRouteFlow 1.8s linear infinite;
+}
+
+@keyframes inkMapPulse {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.85;
+  }
+  78% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+.ink-map-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: inkMapPulse 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+@keyframes inkAmberGlow {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.1);
+  }
+}
+
+.ink-map-fs-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: inkAmberGlow 2s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   7. 出版级打印 / 另存为 PDF 样式 (Milestone 5)
+   ========================================================================== */
+#inkisle-print-area {
+  display: none;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+    color: #1A1A1A !important;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  #inkisle-print-area {
+    display: block !important;
+    font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    padding: 18mm 16mm;
+    line-height: 1.92;
+    color: #1A1A1A;
+  }
+
+  #inkisle-print-area h1 {
+    text-align: center;
+    font-size: 24pt;
+    margin: 0 0 6pt;
+  }
+
+  #inkisle-print-area .print-subtitle {
+    text-align: center;
+    color: #666666;
+    font-size: 10.5pt;
+    margin-bottom: 28pt;
+  }
+
+  #inkisle-print-area .print-chapter {
+    page-break-before: always;
+  }
+
+  #inkisle-print-area .print-chapter:first-of-type {
+    page-break-before: auto;
+  }
+
+  #inkisle-print-area h2 {
+    font-size: 15pt;
+    margin: 0 0 12pt;
+    border-bottom: 0.5pt solid #CCCCCC;
+    padding-bottom: 4pt;
+  }
+
+  #inkisle-print-area .print-summary {
+    font-size: 10pt;
+    color: #555555;
+    margin: 0 0 12pt;
+    padding-left: 8pt;
+    border-left: 2pt solid #BBBBBB;
+  }
+
+  #inkisle-print-area p {
+    text-indent: 2em;
+    margin: 0 0 10pt;
+    font-size: 11.5pt;
+    text-align: justify;
+  }
+}
+
+/* ==========================================================================
+   8. 水墨扩散主题切换 View Transition 动效
+   ========================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 999;
+}
+
+
+/* ==========================================================================
+   7. 设计令牌（圆角 / 字阶）与无障碍：焦点环 + 减少动态效果
+   ========================================================================== */
+:root {
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.inkisle-editor .ProseMirror:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .breath-dot,
+  .ink-map-route-flow,
+  .ink-map-pulse-ring,
+  .ink-map-fs-glow {
+    animation: none !important;
+  }
+}

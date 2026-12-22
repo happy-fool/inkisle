@@ -1,0 +1,3674 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>墨屿 InkIsle v3.0 · 极简沉浸小说写作空间</title>
+  <style>
+    /* ==========================================================================
+       1. 四大莫兰迪文艺主题色板 (CSS Variables)
+       ========================================================================== */
+    :root, [data-theme="paper"] {
+      --bg-base: #FAF7F2;
+      --bg-surface: #FFFFFF;
+      --bg-glass: rgba(255, 255, 255, 0.82);
+      --bg-subtle: #F2ECE3;
+      --bg-hover: #E8E0D4;
+      --text-primary: #2D2A27;
+      --text-secondary: #6B655E;
+      --text-muted: #9A938A;
+      --border-subtle: #E7DFD3;
+      --border-strong: #D4C9B9;
+      --shadow-sm: 0 2px 8px rgba(45, 42, 39, 0.05);
+      --shadow-md: 0 8px 28px rgba(45, 42, 39, 0.09);
+      --shadow-lg: 0 18px 48px rgba(45, 42, 39, 0.14);
+
+      /* Morandi Semantic Colors */
+      --color-loc: #6A8E77;
+      --color-loc-bg: rgba(106, 142, 119, 0.13);
+      --color-char: #5B7FA1;
+      --color-char-bg: rgba(91, 127, 161, 0.13);
+      --color-lore: #857196;
+      --color-lore-bg: rgba(133, 113, 150, 0.14);
+      --color-fs: #C78748;
+      --color-fs-bg: rgba(199, 135, 72, 0.15);
+      --color-hinted: #8A7899;
+      --color-hinted-bg: rgba(138, 120, 153, 0.15);
+      --color-resolved: #738D92;
+      --color-resolved-bg: rgba(115, 141, 146, 0.15);
+      --color-accent: #4A453F;
+
+      /* Map Palette */
+      --map-sea: #F3EFE7;
+      --map-land: #E8E0D1;
+      --map-land-stroke: #C4B8A2;
+      --map-contour: #DFD6C5;
+      --map-ink: #46413B;
+      --map-route-future: #C6BCAD;
+    }
+
+    [data-theme="ink"] {
+      --bg-base: #19191B;
+      --bg-surface: #212124;
+      --bg-glass: rgba(33, 33, 36, 0.85);
+      --bg-subtle: #29292E;
+      --bg-hover: #333339;
+      --text-primary: #E8E4DC;
+      --text-secondary: #A6A29A;
+      --text-muted: #76736D;
+      --border-subtle: #2F2F35;
+      --border-strong: #42424A;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.38);
+      --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.52);
+
+      --color-loc: #7EA88E;
+      --color-loc-bg: rgba(126, 168, 142, 0.17);
+      --color-char: #759BC0;
+      --color-char-bg: rgba(117, 155, 192, 0.17);
+      --color-lore: #A58FB8;
+      --color-lore-bg: rgba(165, 143, 184, 0.18);
+      --color-fs: #DA9B5B;
+      --color-fs-bg: rgba(218, 155, 91, 0.18);
+      --color-hinted: #A692B8;
+      --color-hinted-bg: rgba(166, 146, 184, 0.18);
+      --color-resolved: #8BA6AC;
+      --color-resolved-bg: rgba(139, 166, 172, 0.18);
+      --color-accent: #D6D1C7;
+
+      --map-sea: #1C1C20;
+      --map-land: #27272D;
+      --map-land-stroke: #44444E;
+      --map-contour: #2B2B32;
+      --map-ink: #D8D4CC;
+      --map-route-future: #4A4A54;
+    }
+
+    [data-theme="celadon"] {
+      --bg-base: #EEF3EE;
+      --bg-surface: #F7FAF7;
+      --bg-glass: rgba(247, 250, 247, 0.84);
+      --bg-subtle: #E2EBE2;
+      --bg-hover: #D4E1D4;
+      --text-primary: #223028;
+      --text-secondary: #53665A;
+      --text-muted: #829689;
+      --border-subtle: #D5E2D6;
+      --border-strong: #BACBBF;
+      --shadow-sm: 0 2px 8px rgba(34, 48, 40, 0.05);
+      --shadow-md: 0 8px 28px rgba(34, 48, 40, 0.09);
+      --shadow-lg: 0 18px 48px rgba(34, 48, 40, 0.14);
+
+      --color-loc: #4D7E62;
+      --color-loc-bg: rgba(77, 126, 98, 0.13);
+      --color-char: #4B7496;
+      --color-char-bg: rgba(75, 116, 150, 0.13);
+      --color-lore: #7C688E;
+      --color-lore-bg: rgba(124, 104, 142, 0.14);
+      --color-fs: #BD7E3F;
+      --color-fs-bg: rgba(189, 126, 63, 0.14);
+      --color-hinted: #7C6A8C;
+      --color-hinted-bg: rgba(124, 106, 140, 0.14);
+      --color-resolved: #627F84;
+      --color-resolved-bg: rgba(98, 127, 132, 0.14);
+      --color-accent: #314A3B;
+
+      --map-sea: #E6EFE7;
+      --map-land: #D7E5D9;
+      --map-land-stroke: #A7BFA9;
+      --map-contour: #CEE0D0;
+      --map-ink: #2C4034;
+      --map-route-future: #A8BCA9;
+    }
+
+    [data-theme="parchment"] {
+      --bg-base: #F3EAD8;
+      --bg-surface: #FAF4E8;
+      --bg-glass: rgba(250, 244, 232, 0.86);
+      --bg-subtle: #E9DEC8;
+      --bg-hover: #DFD0B5;
+      --text-primary: #3A291F;
+      --text-secondary: #705849;
+      --text-muted: #9C8370;
+      --border-subtle: #DFD1B8;
+      --border-strong: #C9B596;
+      --shadow-sm: 0 2px 8px rgba(58, 41, 31, 0.06);
+      --shadow-md: 0 8px 28px rgba(58, 41, 31, 0.1);
+      --shadow-lg: 0 18px 48px rgba(58, 41, 31, 0.16);
+
+      --color-loc: #5F8263;
+      --color-loc-bg: rgba(95, 130, 99, 0.14);
+      --color-char: #54728C;
+      --color-char-bg: rgba(84, 114, 140, 0.14);
+      --color-lore: #7E6687;
+      --color-lore-bg: rgba(126, 102, 135, 0.15);
+      --color-fs: #B86E2D;
+      --color-fs-bg: rgba(184, 110, 45, 0.16);
+      --color-hinted: #7E6885;
+      --color-hinted-bg: rgba(126, 104, 133, 0.16);
+      --color-resolved: #6E7E7D;
+      --color-resolved-bg: rgba(110, 126, 125, 0.16);
+      --color-accent: #52392A;
+
+      --map-sea: #EDE2CC;
+      --map-land: #E0D0B4;
+      --map-land-stroke: #B89F7B;
+      --map-contour: #D6C4A5;
+      --map-ink: #4A3527;
+      --map-route-future: #BBA688;
+    }
+
+    /* ==========================================================================
+       2. 基础重置与排版系统
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+      transition: background-color 0.4s cubic-bezier(0.22, 1, 0.36, 1), color 0.4s ease;
+    }
+
+    .serif {
+      font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "Georgia", serif;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+
+    /* 细腻纸张颗粒质感 */
+    .paper-grain {
+      background-image:
+        radial-gradient(rgba(120, 108, 92, 0.045) 1px, transparent 0),
+        radial-gradient(rgba(120, 108, 92, 0.025) 1px, transparent 0);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+    }
+
+    /* 极简滚动条 */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+    /* ==========================================================================
+       3. 布局与顶部毛玻璃导航栏
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .top-nav {
+      height: 58px;
+      flex-shrink: 0;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+      z-index: 30;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, background-color 0.4s ease, border-color 0.4s ease;
+    }
+
+    .nav-left, .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background-color 0.2s, color 0.2s, transform 0.15s;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .icon-btn:active { transform: scale(0.93); }
+
+    .pill-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .pill-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 保存呼吸灯 */
+    .save-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      white-space: nowrap;
+    }
+    .breath-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--color-loc);
+      animation: breathe 2.8s ease-in-out infinite;
+    }
+    .breath-dot.saving {
+      background: var(--color-fs);
+      animation: breathe 0.6s ease-in-out infinite;
+    }
+    @keyframes breathe {
+      0%, 100% { opacity: 0.45; transform: scale(0.88); }
+      50% { opacity: 1; transform: scale(1.18); }
+    }
+
+    /* 弹簧滑动胶囊切换器 (Spring Sliding Pill) */
+    .mode-switcher {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+    }
+    .mode-pill-bg {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      height: calc(100% - 6px);
+      border-radius: 999px;
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.38s cubic-bezier(0.34, 1.4, 0.64, 1), width 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
+      pointer-events: none;
+    }
+    .mode-tab {
+      position: relative;
+      z-index: 1;
+      padding: 5px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      border-radius: 999px;
+      transition: color 0.25s ease;
+    }
+    .mode-tab.active { color: var(--text-primary); }
+
+    /* 四色点主题切换器 */
+    .theme-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+    }
+    .theme-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(128, 128, 128, 0.35);
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+    }
+    .theme-dot:hover { transform: scale(1.22); }
+    .theme-dot.active {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--text-primary);
+    }
+
+    /* 字数进度圆环 */
+    .word-ring-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 3px 9px 3px 6px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+    }
+
+    .badge-dot {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--color-fs);
+      border: 1.5px solid var(--bg-surface);
+    }
+
+    /* 专注模式 */
+    .focus-hover-zone {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 18px;
+      z-index: 45;
+      display: none;
+    }
+    body.focus-mode .focus-hover-zone { display: block; }
+    body.focus-mode .top-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      transform: translateY(-105%);
+      opacity: 0;
+    }
+    body.focus-mode.focus-nav-peek .top-nav {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .focus-exit-pill {
+      position: fixed;
+      top: 14px;
+      right: 18px;
+      z-index: 48;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px);
+      transition: all 0.3s ease;
+    }
+    body.focus-mode .focus-exit-pill {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    body.focus-mode.focus-nav-peek .focus-exit-pill {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       4. 主工作区与视图切换动效
+       ========================================================================== */
+    .workspace {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .view-pane {
+      flex: 1;
+      display: none;
+      overflow: hidden;
+      position: relative;
+    }
+    .view-pane.active {
+      display: flex;
+      animation: viewFadeUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes viewFadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 左侧章节目录栏 */
+    .left-sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border-subtle);
+      background: var(--bg-base);
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+      z-index: 20;
+    }
+    .left-sidebar.collapsed {
+      margin-left: -248px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sidebar-header {
+      padding: 14px 14px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+    .chapter-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chapter-item {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: background-color 0.2s, transform 0.15s;
+      position: relative;
+    }
+    .chapter-item:hover { background: var(--bg-subtle); }
+    .chapter-item.active {
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm);
+    }
+    .chapter-item-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-right: 18px;
+    }
+    .chapter-item-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .chapter-del-btn {
+      position: absolute;
+      top: 9px;
+      right: 8px;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      opacity: 0;
+      transition: opacity 0.2s, background-color 0.2s, color 0.2s;
+    }
+    .chapter-item:hover .chapter-del-btn { opacity: 1; }
+    .chapter-del-btn:hover { background: var(--bg-hover); color: #C2594E; }
+
+    /* ==========================================================================
+       5. 写作态编辑器与行内高亮
+       ========================================================================== */
+    .editor-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 28px 24px 120px;
+      display: flex;
+      justify-content: center;
+    }
+    .editor-sheet {
+      width: 100%;
+      max-width: 700px;
+    }
+
+    /* 可折叠本章微纲 */
+    .micro-card {
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 28px;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.2s;
+    }
+    .micro-header {
+      width: 100%;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      transition: background-color 0.2s;
+    }
+    .micro-header:hover { background: var(--bg-subtle); }
+    .micro-body {
+      padding: 10px 16px 14px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .micro-body.hidden { display: none; }
+
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .tag-chip:hover { opacity: 0.85; transform: translateY(-1px); }
+
+    .chapter-title-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--text-primary);
+      margin-bottom: 22px;
+      padding: 4px 0;
+    }
+
+    .editor-body {
+      outline: none;
+      font-size: 17.5px;
+      line-height: 2.08;
+      letter-spacing: 0.025em;
+      color: var(--text-primary);
+      min-height: 54vh;
+      user-select: text;
+    }
+    .editor-body p {
+      margin: 0 0 1.35em 0;
+      text-indent: 2em;
+    }
+
+    /* 行内语义标注 */
+    .inline-char {
+      border-bottom: 1.5px solid var(--color-char);
+      padding: 0 1px 1px;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .inline-char:hover { background-color: var(--color-char-bg); }
+
+    .inline-loc {
+      border-bottom: 1.5px dashed var(--color-loc);
+      padding: 0 1px 1px;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .inline-loc:hover { background-color: var(--color-loc-bg); }
+
+    .inline-fs {
+      background-color: var(--color-fs-bg);
+      border-bottom: 1.5px solid var(--color-fs);
+      padding: 1px 4px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: filter 0.2s;
+    }
+    .inline-fs::before {
+      content: "✦";
+      font-size: 10px;
+      color: var(--color-fs);
+      margin-right: 3px;
+      vertical-align: 1px;
+    }
+    .inline-fs:hover { filter: brightness(0.94); }
+
+    /* 划词标记伏笔弹跳浮窗 */
+    .selection-bubble {
+      position: fixed;
+      z-index: 60;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--color-fs);
+      color: var(--color-fs);
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      display: none;
+      align-items: center;
+      gap: 6px;
+      animation: bubblePop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    .selection-bubble.show { display: inline-flex; }
+    @keyframes bubblePop {
+      from { opacity: 0; transform: translateY(6px) scale(0.85); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ==========================================================================
+       6. 大纲编排态
+       ========================================================================== */
+    .outline-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 30px 28px 100px;
+    }
+    .outline-container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .outline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 18px;
+      margin-top: 22px;
+    }
+    .outline-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .outline-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+    }
+    .outline-textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-base);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .outline-textarea:focus { border-color: var(--border-strong); }
+
+    /* ==========================================================================
+       7. 世界地图画板态
+       ========================================================================== */
+    .map-stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: var(--map-sea);
+      touch-action: none;
+      user-select: none;
+    }
+    .map-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    .map-svg:active { cursor: grabbing; }
+    .map-svg.pin-mode { cursor: crosshair; }
+
+    /* 地图路径流动动效 & 脉冲 */
+    @keyframes routeFlow {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    .route-traveled-flow {
+      stroke-dasharray: 6 4;
+      animation: routeFlow 1.8s linear infinite;
+    }
+    @keyframes mapPulse {
+      0% { transform: scale(0.8); opacity: 0.85; }
+      75% { transform: scale(2.2); opacity: 0; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .map-pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: mapPulse 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes amberGlow {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+    .fs-map-glow { animation: amberGlow 1.9s ease-in-out infinite; }
+
+    /* 地图悬浮控件 */
+    .map-float-card {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      width: 300px;
+      max-width: calc(100vw - 90px);
+      padding: 15px 16px;
+      border-radius: 16px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-md);
+      z-index: 12;
+    }
+    .map-tools {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 12;
+    }
+    .map-tool-group {
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+    }
+    .map-tool-btn {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      color: var(--text-primary);
+      transition: background-color 0.18s;
+    }
+    .map-tool-btn:hover { background: var(--bg-hover); }
+    .map-tool-btn + .map-tool-btn { border-top: 1px solid var(--border-subtle); }
+
+    .map-scrubber-bar {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(640px, calc(100% - 28px));
+      padding: 13px 20px;
+      border-radius: 18px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      z-index: 14;
+    }
+
+    input[type="range"].scrubber-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].scrubber-range::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+    }
+    input[type="range"].scrubber-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 3px solid var(--bg-surface);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      margin-top: -6px;
+      transition: transform 0.15s;
+    }
+    input[type="range"].scrubber-range::-webkit-slider-thumb:hover { transform: scale(1.22); }
+
+    .pin-popover {
+      position: absolute;
+      bottom: 102px;
+      right: 16px;
+      width: 300px;
+      max-width: calc(100% - 32px);
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-lg);
+      z-index: 18;
+      display: none;
+      animation: viewFadeUp 0.25s ease forwards;
+    }
+    .pin-popover.show { display: block; }
+
+    /* ==========================================================================
+       7.5 自由关系白板态 (Freeform Relation Board)
+       ========================================================================== */
+    .board-stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-base);
+      background-image: radial-gradient(var(--border-strong) 1.15px, transparent 1.15px);
+      background-size: 24px 24px;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+    }
+    .board-stage:active { cursor: grabbing; }
+    .board-stage.connect-mode { cursor: crosshair; }
+
+    .board-viewport {
+      position: absolute;
+      inset: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    .board-edges-svg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 4000px;
+      height: 4000px;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .board-edge-group {
+      pointer-events: stroke;
+      cursor: pointer;
+      transition: opacity 0.25s ease;
+    }
+    .board-edge-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 16;
+      pointer-events: stroke;
+    }
+    .board-edge-path {
+      fill: none;
+      stroke: var(--border-strong);
+      stroke-width: 2;
+      transition: stroke 0.2s, stroke-width 0.2s;
+    }
+    .board-edge-group:hover .board-edge-path,
+    .board-edge-group.highlighted .board-edge-path {
+      stroke: var(--text-primary);
+      stroke-width: 2.5;
+    }
+    .board-edge-label-wrap {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .board-edge-pill {
+      fill: var(--bg-surface);
+      stroke: var(--border-subtle);
+      stroke-width: 1;
+      transition: stroke 0.2s, fill 0.2s;
+    }
+    .board-edge-group:hover .board-edge-pill,
+    .board-edge-group.highlighted .board-edge-pill {
+      stroke: var(--text-primary);
+    }
+    .board-edge-text {
+      font-size: 11px;
+      fill: var(--text-secondary);
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+
+    .board-nodes-layer {
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+    .board-node {
+      position: absolute;
+      width: 236px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+      padding: 12px 13px 11px 16px;
+      cursor: grab;
+      transition: box-shadow 0.22s ease, border-color 0.22s ease, opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: visible;
+    }
+    .board-node.dragging {
+      cursor: grabbing;
+      box-shadow: var(--shadow-lg);
+      z-index: 25;
+      transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .board-node:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+      z-index: 15;
+    }
+    .board-node.focused {
+      border-color: var(--text-primary);
+      box-shadow: var(--shadow-lg);
+      z-index: 20;
+    }
+    .board-node.connect-source {
+      box-shadow: 0 0 0 2.5px var(--color-fs), var(--shadow-md);
+    }
+    .board-stage.has-focus .board-node.dimmed,
+    .board-stage.has-focus .board-edge-group.dimmed {
+      opacity: 0.22;
+    }
+
+    .node-accent-bar {
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3.5px;
+      border-radius: 0 4px 4px 0;
+    }
+    .node-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .node-type-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+    }
+    .node-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 0.18s;
+    }
+    .board-node:hover .node-actions,
+    .board-node.focused .node-actions { opacity: 1; }
+    .node-act-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s, color 0.15s;
+    }
+    .node-act-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+    .node-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 5px;
+      line-height: 1.35;
+    }
+    .node-desc {
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .node-meta {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px dashed var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    /* 节点右侧连线锚点 */
+    .node-port {
+      position: absolute;
+      right: -7px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 2px solid var(--border-strong);
+      cursor: crosshair;
+      opacity: 0;
+      transition: opacity 0.18s, transform 0.18s, border-color 0.18s, background-color 0.18s;
+      z-index: 5;
+    }
+    .board-node:hover .node-port,
+    .board-stage.connect-mode .node-port { opacity: 1; }
+    .node-port:hover {
+      transform: translateY(-50%) scale(1.25);
+      border-color: var(--color-fs);
+      background: var(--color-fs);
+    }
+
+    /* 白板悬浮工具栏 */
+    .board-topbar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .board-panel {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 14px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+    }
+    .board-filter-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      transition: all 0.18s;
+    }
+    .board-filter-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .board-filter-btn.active {
+      background: var(--text-primary);
+      color: var(--bg-surface);
+      font-weight: 500;
+    }
+
+    .board-bottom-bar {
+      position: absolute;
+      bottom: 18px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    /* ==========================================================================
+       8. 右侧设定与伏笔抽屉（桌面端侧滑 / 移动端 Bottom Sheet）
+       ========================================================================== */
+    .drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(2px);
+      z-index: 34;
+    }
+
+    .right-drawer {
+      width: 348px;
+      flex-shrink: 0;
+      border-left: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+      z-index: 35;
+      transition: margin-right 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .right-drawer.collapsed {
+      margin-right: -348px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sheet-drag-handle {
+      display: none;
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      margin: 10px auto 2px;
+    }
+
+    .drawer-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+    }
+    .drawer-tab-btn {
+      padding: 5px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: all 0.2s;
+    }
+    .drawer-tab-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-item {
+      padding: 12px 13px;
+      border-radius: 12px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .card-item.flash {
+      animation: cardFlash 1.4s ease-out;
+    }
+    @keyframes cardFlash {
+      0% { box-shadow: 0 0 0 2.5px var(--color-fs); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    /* ==========================================================================
+       9. 弹窗系统 (导出中心 / 局域网同步中心 / 放置图钉)
+       ========================================================================== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 18, 20, 0.42);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 70;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.show {
+      display: flex;
+      animation: fadeIn 0.22s ease forwards;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .modal-box {
+      width: 100%;
+      max-width: 540px;
+      max-height: 88vh;
+      overflow-y: auto;
+      border-radius: 20px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-lg);
+      padding: 22px 24px;
+      animation: modalPop 0.28s cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.94) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .export-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .export-card {
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-base);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .export-card:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-subtle);
+      transform: translateY(-2px);
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-base);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      outline: none;
+    }
+    .form-input:focus { border-color: var(--text-primary); }
+
+    .primary-btn {
+      padding: 8px 16px;
+      border-radius: 10px;
+      background: var(--text-primary);
+      color: var(--bg-surface);
+      font-size: 12.5px;
+      font-weight: 500;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .primary-btn:hover { opacity: 0.9; }
+    .primary-btn:active { transform: scale(0.97); }
+
+    /* Toast 提示 */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translate(-50%, 16px);
+      z-index: 90;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: var(--text-primary);
+      color: var(--bg-surface);
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* ==========================================================================
+       10. 移动端深度适配 (< 768px)
+       ========================================================================== */
+    .mobile-bottom-nav {
+      display: none;
+      height: 58px;
+      flex-shrink: 0;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border-subtle);
+      z-index: 32;
+      justify-content: space-around;
+      align-items: center;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .mobile-nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 6px 14px;
+      border-radius: 12px;
+      transition: color 0.2s;
+    }
+    .mobile-nav-btn.active { color: var(--text-primary); font-weight: 600; }
+
+    @media (max-width: 768px) {
+      .desktop-only { display: none !important; }
+      .mobile-bottom-nav { display: flex; }
+      .top-nav { height: 52px; padding: 0 12px; }
+
+      .left-sidebar {
+        position: fixed;
+        top: 52px;
+        bottom: 58px;
+        left: 0;
+        box-shadow: var(--shadow-lg);
+      }
+
+      /* 移动端右侧抽屉变为 Bottom Sheet */
+      .right-drawer {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 76vh;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+        border-radius: 22px 22px 0 0;
+        box-shadow: var(--shadow-lg);
+        margin-right: 0 !important;
+        transform: translateY(0);
+      }
+      .right-drawer.collapsed {
+        transform: translateY(105%);
+        opacity: 1;
+      }
+      .sheet-drag-handle { display: block; }
+      .drawer-backdrop.show { display: block; }
+
+      .editor-scroll { padding: 18px 16px 90px; }
+      .chapter-title-input { font-size: 22px; }
+      .editor-body { font-size: 16.5px; line-height: 1.95; }
+      .export-grid { grid-template-columns: 1fr; }
+      .map-scrubber-bar { bottom: 14px; padding: 10px 14px; }
+      .toast { bottom: 72px; }
+    }
+
+    /* ==========================================================================
+       11. 精美打印 / PDF 排版样式
+       ========================================================================== */
+    #print-area { display: none; }
+    @media print {
+      body, html {
+        height: auto !important;
+        overflow: visible !important;
+        background: #FFFFFF !important;
+        color: #1A1A1A !important;
+      }
+      .app-shell, .modal-overlay, .toast, .selection-bubble, .focus-exit-pill {
+        display: none !important;
+      }
+      #print-area {
+        display: block !important;
+        font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+        padding: 20mm 18mm;
+        line-height: 1.9;
+        color: #1A1A1A;
+      }
+      #print-area h1 { text-align: center; font-size: 24pt; margin-bottom: 6pt; }
+      #print-area .print-subtitle { text-align: center; color: #666; font-size: 10.5pt; margin-bottom: 28pt; }
+      #print-area .print-chapter { page-break-before: always; }
+      #print-area .print-chapter:first-of-type { page-break-before: auto; }
+      #print-area h2 { font-size: 15pt; margin: 0 0 12pt; border-bottom: 0.5pt solid #CCC; padding-bottom: 4pt; }
+      #print-area p { text-indent: 2em; margin: 0 0 10pt; font-size: 11.5pt; text-align: justify; }
+    }
+  </style>
+</head>
+<body>
+  <div class="focus-hover-zone" id="focus-hover-zone"></div>
+  <button class="focus-exit-pill" onclick="toggleFocusMode()">退出专注模式 (ESC)</button>
+
+  <div class="app-shell">
+    <!-- ==================== 顶部毛玻璃导航栏 ==================== -->
+    <header class="top-nav" id="top-nav">
+      <div class="nav-left">
+        <button class="icon-btn" onclick="toggleLeftSidebar()" title="章节目录">
+          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12"/>
+          </svg>
+        </button>
+        <span class="brand-title serif">《潮汐与灰烬》</span>
+        <span class="save-indicator desktop-only" id="save-indicator" title="本地 LocalStorage 自动保存">
+          <span class="breath-dot" id="save-dot"></span>
+          <span id="save-text">已保存至本地</span>
+        </span>
+      </div>
+      <!-- 中央：弹簧滑动胶囊四态切换器 -->
+      <nav class="mode-switcher desktop-only" id="mode-switcher">
+        <div class="mode-pill-bg" id="mode-pill-bg"></div>
+        <button class="mode-tab active" data-mode="write" onclick="switchMode('write')">写作</button>
+        <button class="mode-tab" data-mode="outline" onclick="switchMode('outline')">大纲</button>
+        <button class="mode-tab" data-mode="map" onclick="switchMode('map')">地图</button>
+        <button class="mode-tab" data-mode="board" onclick="switchMode('board')">白板</button>
+      </nav>
+
+      <!-- 右侧工具区 -->
+      <div class="nav-right">
+        <!-- 字数进度圆环 -->
+        <div class="word-ring-wrap desktop-only" title="本章字数 / 目标 1000 字">
+          <svg width="18" height="18" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="var(--border-strong)" stroke-width="2.6"/>
+            <circle id="word-ring-progress" cx="12" cy="12" r="9" fill="none" stroke="var(--color-loc)" stroke-width="2.6"
+              stroke-linecap="round" stroke-dasharray="56.55" stroke-dashoffset="56.55" transform="rotate(-90 12 12)"
+              style="transition: stroke-dashoffset 0.4s ease;"/>
+          </svg>
+          <span id="word-count-top">0 字</span>
+        </div>
+
+        <!-- 四大文艺主题色点切换 -->
+        <div class="theme-dots" title="切换文艺主题">
+          <button class="theme-dot active" data-theme-btn="paper" onclick="setTheme('paper')" title="宣纸暖白" style="background:#FAF7F2;"></button>
+          <button class="theme-dot" data-theme-btn="ink" onclick="setTheme('ink')" title="墨韵炭黑" style="background:#232327;"></button>
+          <button class="theme-dot" data-theme-btn="celadon" onclick="setTheme('celadon')" title="青瓷护眼" style="background:#DCE8DD;"></button>
+          <button class="theme-dot" data-theme-btn="parchment" onclick="setTheme('parchment')" title="暮色羊皮" style="background:#E8D8BC;"></button>
+        </div>
+
+        <!-- 局域网同步入口 -->
+        <button class="pill-btn" onclick="openModal('sync-modal')" title="局域网多端同步中心">
+          <span class="breath-dot" id="sync-nav-dot" style="width:6px;height:6px;"></span>
+          <span class="desktop-only">同步</span>
+        </button>
+
+        <!-- 多重格式导出入口 -->
+        <button class="pill-btn" onclick="openModal('export-modal')" title="多重格式导出与备份">
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+          </svg>
+          <span class="desktop-only">导出</span>
+        </button>
+
+        <!-- 专注模式 -->
+        <button class="icon-btn desktop-only" onclick="toggleFocusMode()" title="专注模式">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/>
+          </svg>
+        </button>
+
+        <!-- 伏笔与设定抽屉 -->
+        <button class="icon-btn" onclick="toggleRightDrawer()" title="伏笔与世界观抽屉">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>
+          </svg>
+          <span class="badge-dot" id="drawer-badge-dot"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 主工作区 ==================== -->
+    <div class="workspace">
+
+      <!-- 左侧章节目录 -->
+      <aside class="left-sidebar" id="left-sidebar">
+        <div class="sidebar-header">
+          <span>卷一 · 潮汐与灰烬</span>
+          <button onclick="addNewChapter()" style="font-size:12px;color:var(--text-secondary);padding:2px 7px;border-radius:6px;"
+            onmouseover="this.style.background='var(--bg-hover)'" onmouseout="this.style.background='transparent'">+ 新建</button>
+        </div>
+        <div class="chapter-list" id="chapter-list"></div>
+        <div style="padding:12px 14px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);">
+          <span>全书总字数</span>
+          <span id="total-words" style="color:var(--text-secondary);font-weight:600;">0 字</span>
+        </div>
+      </aside>
+
+      <!-- 视图一：沉浸写作态 -->
+      <main class="view-pane active paper-grain" id="view-write">
+        <div class="editor-scroll">
+          <div class="editor-sheet">
+            <!-- 本章微纲胶囊 -->
+            <div class="micro-card">
+              <button class="micro-header" onclick="toggleMicroOutline()">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span style="padding:2px 7px;border-radius:6px;background:var(--bg-subtle);color:var(--text-secondary);font-weight:500;flex-shrink:0;">本章微纲</span>
+                  <span id="micro-time" style="color:var(--text-muted);flex-shrink:0;"></span>
+                  <span id="micro-preview" style="color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+                </div>
+                <svg id="micro-arrow" width="14" height="14" fill="none" stroke="var(--text-muted)" stroke-width="2" viewBox="0 0 24 24" style="transition:transform 0.25s;flex-shrink:0;">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/>
+                </svg>
+              </button>
+              <div class="micro-body" id="micro-body">
+                <div><strong style="color:var(--text-primary);font-weight:500;">核心冲突：</strong><span id="micro-summary"></span></div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                  <span style="color:var(--text-muted);">关联地点：</span>
+                  <button class="tag-chip" id="micro-loc-btn" onclick="jumpToCurrentChapterMap()"
+                    style="background:var(--color-loc-bg);color:var(--color-loc);"></button>
+                  <span style="color:var(--text-muted);margin-left:6px;">出场人物：</span>
+                  <div id="micro-chars" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 章节标题 -->
+            <input type="text" class="chapter-title-input serif" id="editor-title" placeholder="输入章节标题..." oninput="onTitleInput(this.value)" />
+
+            <!-- 正文编辑区 -->
+            <div class="editor-body serif" id="editor-body" contenteditable="true" spellcheck="false"
+              oninput="onBodyInput()" onclick="onEditorClick(event)"></div>
+
+            <!-- 底部快捷键提示 -->
+            <div style="margin-top:44px;padding-top:16px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--text-muted);">
+              <span>划选正文可一键「✦ 标记为伏笔」 · 点击彩色词条唤出设定与伏笔抽屉</span>
+              <span class="desktop-only">快捷键：⌘/Ctrl+1/2/3/4 切换视图 · ⌘/Ctrl+S 立即保存</span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 视图二：大纲编排态 -->
+      <main class="view-pane paper-grain" id="view-outline">
+        <div class="outline-scroll">
+          <div class="outline-container">
+            <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;">
+              <div>
+                <h2 class="serif" style="margin:0;font-size:22px;font-weight:600;">卷一大纲编排 · 潮汐与灰烬</h2>
+                <p style="margin:6px 0 0;font-size:12.5px;color:var(--text-muted);">支持行内编辑微纲摘要、调整章节顺序，以及查看各章伏笔回收状态。</p>
+              </div>
+              <button class="primary-btn" onclick="addNewChapter(); renderOutline();">+ 新增章节</button>
+            </div>
+            <div class="outline-grid" id="outline-grid"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 视图三：世界地图画板态 -->
+      <main class="view-pane" id="view-map">
+        <div class="map-stage" id="map-stage">
+          <svg class="map-svg" id="world-map-svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+            <g id="map-viewport">
+              <!-- 海潮与经纬暗纹 -->
+              <g stroke="var(--map-contour)" fill="none" stroke-width="1" opacity="0.65">
+                <path d="M -120,130 Q 280,90 600,150 T 1320,120" stroke-dasharray="4 7"/>
+                <path d="M -120,350 Q 340,400 700,330 T 1320,380" stroke-dasharray="4 7"/>
+                <path d="M -120,570 Q 390,520 790,590 T 1320,540" stroke-dasharray="4 7"/>
+                <line x1="270" y1="-100" x2="270" y2="850" stroke-dasharray="2 9" opacity="0.5"/>
+                <line x1="620" y1="-100" x2="620" y2="850" stroke-dasharray="2 9" opacity="0.5"/>
+                <line x1="950" y1="-100" x2="950" y2="850" stroke-dasharray="2 9" opacity="0.5"/>
+              </g>
+
+              <!-- 陆地与群岛 -->
+              <g fill="var(--map-land)" stroke="var(--map-land-stroke)" stroke-width="2" stroke-linejoin="round">
+                <!-- 灰港半岛 -->
+                <path d="M 85,525 C 115,445 185,415 255,432 C 315,445 340,492 314,552 C 288,612 192,632 128,602 C 88,582 68,556 85,525 Z"/>
+                <!-- 沉钟礁群岛 -->
+                <path d="M 385,442 C 410,412 458,418 474,448 C 486,473 454,502 418,492 C 388,485 372,462 385,442 Z"/>
+                <path d="M 490,478 C 506,468 525,476 522,494 C 519,508 496,510 490,496 Z"/>
+                <!-- 北境雾林与苍白高原主陆 -->
+                <path d="M 375,205 C 445,140 585,118 715,142 C 845,168 985,128 1075,192 C 1142,242 1132,358 1068,422 C 1012,478 918,492 858,442 C 808,402 792,338 738,332 C 662,325 622,378 548,352 C 472,328 412,332 378,288 C 354,255 348,230 375,205 Z"/>
+                <!-- 潮汐遗迹外岛 -->
+                <path d="M 885,522 C 930,488 1015,498 1045,542 C 1070,582 1030,638 965,642 C 905,646 855,598 865,552 Z"/>
+              </g>
+
+              <!-- 海岸外圈水波等高线 -->
+              <g fill="none" stroke="var(--map-land-stroke)" stroke-width="0.9" opacity="0.45">
+                <path d="M 74,526 C 106,435 182,404 259,421 C 326,436 352,492 324,560 C 296,626 190,645 120,612 C 77,590 57,560 74,526 Z"/>
+                <path d="M 874,518 C 925,478 1022,490 1056,540 C 1084,584 1038,648 966,653 C 898,657 844,604 854,550 Z"/>
+              </g>
+
+              <!-- 手绘山脉（苍白高原） -->
+              <g stroke="var(--map-land-stroke)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.88">
+                <path d="M 770,208 L 790,176 L 810,208 M 784,186 L 792,194 L 798,188"/>
+                <path d="M 815,220 L 840,180 L 865,220 M 832,193 L 842,202 L 850,194"/>
+                <path d="M 870,213 L 892,182 L 914,213"/>
+                <path d="M 895,252 L 915,226 L 935,252"/>
+              </g>
+
+              <!-- 手绘森林（北境雾林） -->
+              <g stroke="var(--color-loc)" stroke-width="1.2" fill="none" stroke-linecap="round" opacity="0.58">
+                <path d="M 480,224 L 486,209 L 492,224 M 486,224 L 486,229"/>
+                <path d="M 505,211 L 511,196 L 517,211 M 511,211 L 511,216"/>
+                <path d="M 528,231 L 534,216 L 540,231 M 534,231 L 534,236"/>
+                <path d="M 455,247 L 461,232 L 467,247 M 461,247 L 461,252"/>
+                <path d="M 560,217 L 566,202 L 572,217 M 566,217 L 566,222"/>
+                <path d="M 595,244 L 601,229 L 607,244 M 601,244 L 601,249"/>
+              </g>
+
+              <!-- 区域文字 -->
+              <g class="serif" fill="var(--text-muted)" opacity="0.68" letter-spacing="0.28em" font-size="13">
+                <text x="150" y="384">灰海群岛</text>
+                <text x="478" y="182">北境雾林</text>
+                <text x="805" y="158">苍白高原</text>
+                <text x="582" y="544" font-style="italic" font-size="12">沉寂海峡</text>
+              </g>
+
+              <!-- 指南针玫瑰与比例尺 -->
+              <g transform="translate(1090, 105)" stroke="var(--map-land-stroke)" fill="none" opacity="0.8">
+                <circle cx="0" cy="0" r="24" stroke-width="0.9" stroke-dasharray="2 3"/>
+                <path d="M 0,-30 L 4,-4 L 30,0 L 4,4 L 0,30 L -4,4 L -30,0 L -4,-4 Z" stroke-width="1" fill="var(--bg-surface)" fill-opacity="0.45"/>
+                <text x="-4" y="-35" fill="var(--text-muted)" stroke="none" font-size="10" font-family="serif">N</text>
+              </g>
+              <g transform="translate(46, 668)" stroke="var(--text-muted)" opacity="0.65">
+                <line x1="0" y1="0" x2="90" y2="0" stroke-width="1.2"/>
+                <line x1="0" y1="-4" x2="0" y2="4" stroke-width="1.2"/>
+                <line x1="45" y1="-3" x2="45" y2="3" stroke-width="1"/>
+                <line x1="90" y1="-4" x2="90" y2="4" stroke-width="1.2"/>
+                <text x="0" y="-8" fill="var(--text-muted)" stroke="none" font-size="10">0</text>
+                <text x="72" y="-8" fill="var(--text-muted)" stroke="none" font-size="10">100 海里</text>
+              </g>
+
+              <!-- 动态路线与图钉层 -->
+              <g id="map-routes-layer"></g>
+              <g id="map-pins-layer"></g>
+            </g>
+          </svg>
+
+          <!-- 左上角：当前章节联动浮卡 -->
+          <div class="map-float-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span id="map-card-time" style="font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg-subtle);color:var(--text-secondary);"></span>
+              <span id="map-card-loc" style="font-size:11px;font-weight:600;color:var(--color-loc);"></span>
+            </div>
+            <h3 class="serif" id="map-card-title" style="margin:0 0 6px;font-size:15.5px;"></h3>
+            <p id="map-card-summary" style="margin:0 0 12px;font-size:12px;line-height:1.6;color:var(--text-secondary);"></p>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border-subtle);font-size:11.5px;">
+              <div style="display:flex;gap:10px;color:var(--text-muted);">
+                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:var(--color-loc);"></span>主角</span>
+                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:var(--color-fs);"></span>伏笔</span>
+              </div>
+              <button onclick="returnToWriteFromMap()" style="font-weight:600;color:var(--text-primary);">回到本章写作 →</button>
+            </div>
+          </div>
+
+          <!-- 右上角：缩放与放置图钉 -->
+          <div class="map-tools">
+            <div class="map-tool-group">
+              <button class="map-tool-btn" onclick="zoomMap(1.18)" title="放大">+</button>
+              <button class="map-tool-btn" onclick="zoomMap(0.85)" title="缩小">−</button>
+              <button class="map-tool-btn" onclick="resetMapView()" title="重置视角" style="font-size:13px;">⟲</button>
+            </div>
+            <button id="btn-pin-mode" class="pill-btn" onclick="togglePinMode()" style="background:var(--bg-glass);backdrop-filter:blur(12px);">+ 放置图钉</button>
+          </div>
+
+          <!-- 地点详情浮卡 -->
+          <div class="pin-popover" id="pin-popover">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
+              <div>
+                <span style="font-size:10px;padding:2px 6px;border-radius:4px;background:var(--color-loc-bg);color:var(--color-loc);font-weight:600;">世界坐标</span>
+                <h4 class="serif" id="pop-loc-name" style="margin:5px 0 0;font-size:16px;"></h4>
+              </div>
+              <button onclick="closePinPopover()" style="color:var(--text-muted);padding:2px 6px;">✕</button>
+            </div>
+            <p id="pop-loc-desc" style="margin:0 0 12px;font-size:12px;line-height:1.6;color:var(--text-secondary);"></p>
+            <div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:11px;color:var(--text-muted);">关联章节</div>
+              <div id="pop-loc-chapters" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">相关伏笔</div>
+              <div id="pop-loc-fs" style="display:flex;flex-direction:column;gap:4px;"></div>
+            </div>
+          </div>
+
+          <!-- 底部：章节进度条 Story Scrubber -->
+          <div class="map-scrubber-bar">
+            <button id="btn-play-map" onclick="toggleMapAutoPlay()" title="自动推演剧情路线"
+              style="width:34px;height:34px;border-radius:50%;border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--text-primary);">
+              <svg id="map-icon-play" width="13" height="13" fill="currentColor" viewBox="0 0 24 24" style="margin-left:2px;"><path d="M8 5v14l11-7z"/></svg>
+              <svg id="map-icon-pause" width="13" height="13" fill="currentColor" viewBox="0 0 24 24" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+              <input type="range" class="scrubber-range" id="map-scrubber" min="0" max="3" step="1" value="0" oninput="setMapChapterIndex(parseInt(this.value))" />
+              <div id="map-ticks" style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 视图四：自由关系白板态 (Freeform Relation Board) -->
+      <main class="view-pane" id="view-board">
+        <div class="board-stage" id="board-stage">
+          <!-- 顶部悬浮工具栏与筛选 -->
+          <div class="board-topbar">
+            <div class="board-panel">
+              <button class="pill-btn" style="height:28px;padding:0 10px;color:var(--color-char);border-color:var(--color-char-bg);" onclick="openBoardNodeModal('character')">+ 角色</button>
+              <button class="pill-btn" style="height:28px;padding:0 10px;color:var(--color-loc);border-color:var(--color-loc-bg);" onclick="openBoardNodeModal('location')">+ 地点</button>
+              <button class="pill-btn" style="height:28px;padding:0 10px;color:var(--color-lore);border-color:var(--color-lore-bg);" onclick="openBoardNodeModal('lore')">+ 设定</button>
+              <button class="pill-btn" style="height:28px;padding:0 10px;color:var(--color-fs);border-color:var(--color-fs-bg);" onclick="openBoardNodeModal('foreshadow')">+ 伏笔</button>
+              <span style="width:1px;height:16px;background:var(--border-subtle);margin:0 2px;"></span>
+              <button id="btn-connect-mode" class="pill-btn" style="height:28px;padding:0 10px;" onclick="toggleBoardConnectMode()">☍ 连线模式</button>
+              <button class="pill-btn" style="height:28px;padding:0 10px;" onclick="autoArrangeBoard()">✦ 自动整理</button>
+            </div>
+
+            <div class="board-panel" id="board-filter-bar">
+              <button class="board-filter-btn active" data-bf="all" onclick="setBoardFilter('all')">全部</button>
+              <button class="board-filter-btn" data-bf="character" onclick="setBoardFilter('character')">角色</button>
+              <button class="board-filter-btn" data-bf="location" onclick="setBoardFilter('location')">地点</button>
+              <button class="board-filter-btn" data-bf="lore" onclick="setBoardFilter('lore')">设定</button>
+              <button class="board-filter-btn" data-bf="foreshadow" onclick="setBoardFilter('foreshadow')">伏笔</button>
+              <button class="board-filter-btn" data-bf="unresolved_chain" onclick="setBoardFilter('unresolved_chain')" style="color:var(--color-fs);">未回收伏笔链</button>
+            </div>
+          </div>
+
+          <!-- 无限画布视口 -->
+          <div class="board-viewport" id="board-viewport">
+            <svg class="board-edges-svg" id="board-edges-svg">
+              <defs>
+                <marker id="arrow-normal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--border-strong)"/>
+                </marker>
+                <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--text-primary)"/>
+                </marker>
+              </defs>
+              <g id="board-edges-layer"></g>
+              <path id="board-preview-edge" fill="none" stroke="var(--color-fs)" stroke-width="2" stroke-dasharray="6 4" style="display:none;"/>
+            </svg>
+            <div class="board-nodes-layer" id="board-nodes-layer"></div>
+          </div>
+
+          <!-- 底部状态统计与缩放控制 -->
+          <div class="board-bottom-bar">
+            <div class="board-panel" style="font-size:11.5px;color:var(--text-muted);padding:6px 12px;">
+              <span id="board-stats">0 节点 · 0 条关联</span>
+              <span class="desktop-only" style="margin-left:8px;opacity:0.75;">拖拽节点右侧圆点连线 · 点击卡片聚焦关系网</span>
+            </div>
+            <div class="board-panel" style="padding:4px 6px;">
+              <button class="icon-btn" style="width:28px;height:28px;" onclick="zoomBoard(1.15)" title="放大">+</button>
+              <button class="icon-btn" style="width:28px;height:28px;" onclick="zoomBoard(0.86)" title="缩小">−</button>
+              <button class="icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="fitBoardToScreen()" title="适配屏幕">⊞</button>
+              <button class="icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="resetBoardView()" title="重置视角">⟲</button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 移动端遮罩 -->
+      <div class="drawer-backdrop" id="drawer-backdrop" onclick="toggleRightDrawer(false)"></div>
+
+      <!-- ==================== 右侧伏笔与设定抽屉 ==================== -->
+      <aside class="right-drawer" id="right-drawer">
+        <div class="sheet-drag-handle" onclick="toggleRightDrawer(false)"></div>
+        <div style="padding:12px 16px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;">
+          <div class="drawer-tabs">
+            <button class="drawer-tab-btn active" data-dtab="foreshadow" onclick="switchDrawerTab('foreshadow')">伏笔</button>
+            <button class="drawer-tab-btn" data-dtab="codex" onclick="switchDrawerTab('codex')">世界观设定</button>
+          </div>
+          <button class="icon-btn" onclick="toggleRightDrawer(false)" style="width:28px;height:28px;">✕</button>
+        </div>
+
+        <!-- 伏笔面板 -->
+        <div id="panel-foreshadow" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+          <div style="padding:10px 14px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div id="fs-filter-bar" style="display:flex;gap:4px;flex-wrap:wrap;font-size:11px;"></div>
+            <button onclick="toggleInlineForm('add-fs-form')" style="font-size:11.5px;color:var(--color-fs);font-weight:500;flex-shrink:0;">+ 新增</button>
+          </div>
+          <div id="add-fs-form" style="display:none;padding:12px 14px;background:var(--bg-subtle);border-bottom:1px solid var(--border-subtle);gap:8px;flex-direction:column;">
+            <textarea id="new-fs-quote" rows="2" class="form-input" placeholder="输入伏笔原句或线索摘要..."></textarea>
+            <div style="display:flex;gap:8px;">
+              <select id="new-fs-loc" class="form-input" style="flex:1;"></select>
+              <button class="primary-btn" onclick="submitNewFs()" style="background:var(--color-fs);color:#fff;">保存</button>
+            </div>
+          </div>
+          <div id="fs-list" style="flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+
+        <!-- 设定面板 -->
+        <div id="panel-codex" style="display:none;flex:1;flex-direction:column;overflow:hidden;">
+          <div style="padding:10px 14px;border-bottom:1px solid var(--border-subtle);display:flex;gap:8px;">
+            <input type="text" id="codex-search" class="form-input" placeholder="搜索人物或地点..." oninput="renderCodex()" style="padding:6px 10px;" />
+            <button onclick="toggleInlineForm('add-codex-form')" style="font-size:11.5px;color:var(--color-char);font-weight:500;flex-shrink:0;">+ 新增</button>
+          </div>
+          <div id="add-codex-form" style="display:none;padding:12px 14px;background:var(--bg-subtle);border-bottom:1px solid var(--border-subtle);gap:8px;flex-direction:column;">
+            <div style="display:flex;gap:8px;">
+              <select id="new-codex-type" class="form-input" style="width:90px;">
+                <option value="character">人物</option>
+                <option value="location">地点</option>
+                <option value="lore">设定</option>
+              </select>
+              <input type="text" id="new-codex-name" class="form-input" placeholder="名称" style="flex:1;" />
+            </div>
+            <textarea id="new-codex-desc" rows="2" class="form-input" placeholder="简短设定描述..."></textarea>
+            <div style="display:flex;justify-content:flex-end;">
+              <button class="primary-btn" onclick="submitNewCodex()" style="background:var(--color-char);color:#fff;">保存设定</button>
+            </div>
+          </div>
+          <div id="codex-list" style="flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:16px;"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ==================== 移动端底部固定导航栏 ==================== -->
+    <nav class="mobile-bottom-nav">
+      <button class="mobile-nav-btn active" data-mnav="write" onclick="switchMode('write')">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg>
+        <span>写作</span>
+      </button>
+      <button class="mobile-nav-btn" data-mnav="outline" onclick="switchMode('outline')">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25a2.25 2.25 0 01-2.25 2.25h-2.25a2.25 2.25 0 01-2.25-2.25V6z"/></svg>
+        <span>大纲</span>
+      </button>
+      <button class="mobile-nav-btn" data-mnav="map" onclick="switchMode('map')">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z"/></svg>
+        <span>地图</span>
+      </button>
+      <button class="mobile-nav-btn" data-mnav="board" onclick="switchMode('board')">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 14.25v2.25m3-4.5v4.5m3-6.75v6.75m3-9v9M6 20.25h12A2.25 2.25 0 0020.25 18V6A2.25 2.25 0 0018 3.75H6A2.25 2.25 0 003.75 6v12A2.25 2.25 0 006 20.25z"/></svg>
+        <span>白板</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 划词标记伏笔浮窗 -->
+  <button class="selection-bubble" id="selection-bubble" onmousedown="markSelectionAsFs(event)">
+    <span>✦</span><span>标记为伏笔</span>
+  </button>
+
+  <!-- ==================== 弹窗 1：多重格式导出与备份中心 ==================== -->
+  <div class="modal-overlay" id="export-modal" onclick="if(event.target===this) closeModal('export-modal')">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h3 class="serif" style="margin:0;font-size:18px;">导出与数据备份中心</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--text-muted);">所有内容实时持久化在本地浏览器，支持多格式稿件导出与迁移。</p>
+        </div>
+        <button class="icon-btn" onclick="closeModal('export-modal')">✕</button>
+      </div>
+
+      <div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--bg-subtle);display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-secondary);">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="exp-inc-outline" checked /> 包含卷纲与微纲
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="exp-inc-fs" checked /> 附带伏笔回收附录
+        </label>
+      </div>
+
+      <div class="export-grid">
+        <button class="export-card" onclick="exportMarkdown()">
+          <strong style="font-size:14px;">Markdown (.md)</strong>
+          <span style="font-size:11.5px;color:var(--text-muted);">标准层级排版，适配 Obsidian / Notion 与出版工作流。</span>
+        </button>
+        <button class="export-card" onclick="exportTxt()">
+          <strong style="font-size:14px;">纯文本稿件 (.txt)</strong>
+          <span style="font-size:11.5px;color:var(--text-muted);">干净无标签，自动空行分段，适合网文平台直发。</span>
+        </button>
+        <button class="export-card" onclick="exportHtml()">
+          <strong style="font-size:14px;">独立文艺网页 (.html)</strong>
+          <span style="font-size:11.5px;color:var(--text-muted);">自带纸感衬线排版的离线电子书，双击即可阅读。</span>
+        </button>
+        <button class="export-card" onclick="exportPrintPdf()">
+          <strong style="font-size:14px;">打印 / 另存为 PDF</strong>
+          <span style="font-size:11.5px;color:var(--text-muted);">调用专属出版级打印样式，自动分页输出 PDF。</span>
+        </button>
+      </div>
+
+      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="pill-btn" onclick="exportJsonBackup()">导出工程备份 (.json)</button>
+          <label class="pill-btn" style="cursor:pointer;">
+            导入备份恢复
+            <input type="file" accept=".json" style="display:none;" onchange="importJsonBackup(event)" />
+          </label>
+        </div>
+        <button onclick="resetDemoData()" style="font-size:12px;color:#C2594E;padding:4px 8px;">重置为示例小说</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 2：局域网多端同步中心 ==================== -->
+  <div class="modal-overlay" id="sync-modal" onclick="if(event.target===this) closeModal('sync-modal')">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h3 class="serif" style="margin:0;font-size:18px;">局域网多端同步中心</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--text-muted);">Local-First 架构 · 支持同源多窗毫秒同步与无服务器 WebRTC P2P 直连。</p>
+        </div>
+        <button class="icon-btn" onclick="closeModal('sync-modal')">✕</button>
+      </div>
+
+      <!-- 实时同源同步状态 -->
+      <div style="margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--bg-base);border:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="breath-dot" style="width:9px;height:9px;"></span>
+          <div>
+            <div style="font-size:13px;font-weight:600;">同源多标签页实时通道已就绪</div>
+            <div style="font-size:11.5px;color:var(--text-muted);" id="sync-peers-text">当前在线窗口：1 台（新开本页标签即可体验毫秒同步）</div>
+          </div>
+        </div>
+        <button class="pill-btn" onclick="simulateLanSync()">一键模拟局域网同步</button>
+      </div>
+
+      <!-- WebRTC 无服务器 P2P 配对 -->
+      <div style="margin-top:14px;padding:14px;border-radius:14px;background:var(--bg-base);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:12.5px;font-weight:600;">局域网 WebRTC P2P 设备直连</span>
+          <span id="rtc-status" style="font-size:11px;color:var(--text-muted);">未连接</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="pill-btn" onclick="createRtcOffer()">1. 发起配对（生成连接码）</button>
+          <button class="pill-btn" onclick="acceptRtcOffer()">2. 输入对方连接码加入</button>
+          <button class="pill-btn" onclick="completeRtcAnswer()">3. 完成握手确认</button>
+        </div>
+        <textarea id="rtc-sdp-box" rows="2" class="form-input" placeholder="此处将生成或粘贴 WebRTC 连接码（SDP）..."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="pill-btn" onclick="copyRtcCode()">复制连接码</button>
+        </div>
+      </div>
+
+      <!-- 同步日志 -->
+      <div style="margin-top:14px;">
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:6px;">同步活动日志</div>
+        <div id="sync-log" style="max-height:110px;overflow-y:auto;padding:10px 12px;border-radius:12px;background:var(--bg-subtle);font-size:11.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 3：地图放置图钉 ==================== -->
+  <div class="modal-overlay" id="pin-modal" onclick="if(event.target===this) closeModal('pin-modal')">
+    <div class="modal-box" style="max-width:380px;">
+      <h3 class="serif" style="margin:0 0 12px;font-size:17px;">新增世界地图图钉</h3>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <input type="text" id="pin-name-input" class="form-input" placeholder="地点名称（如：黑曜灯塔）" />
+        <textarea id="pin-desc-input" rows="2" class="form-input" placeholder="简要地理与世界观设定..."></textarea>
+        <select id="pin-bind-chapter" class="form-input"></select>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button class="pill-btn" onclick="closeModal('pin-modal')">取消</button>
+          <button class="primary-btn" onclick="confirmAddPin()" style="background:var(--color-loc);color:#fff;">放置图钉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 4：白板连线编辑 ==================== -->
+  <div class="modal-overlay" id="edge-modal" onclick="if(event.target===this) closeModal('edge-modal')">
+    <div class="modal-box" style="max-width:380px;">
+      <h3 class="serif" id="edge-modal-title" style="margin:0 0 12px;font-size:17px;">编辑关系连线</h3>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <input type="text" id="edge-label-input" class="form-input" placeholder="关系标签（如：宿命羁绊 / 藏匿于 / 核心线索）" />
+        <div style="display:flex;gap:8px;">
+          <label class="pill-btn" style="flex:1;justify-content:center;cursor:pointer;">
+            <input type="radio" name="edge-style" value="solid" checked /> 实线（明确关系）
+          </label>
+          <label class="pill-btn" style="flex:1;justify-content:center;cursor:pointer;">
+            <input type="radio" name="edge-style" value="dashed" /> 虚线（伏笔/线索）
+          </label>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+          <button id="edge-del-btn" onclick="deleteCurrentEdge()" style="font-size:12px;color:#C2594E;padding:4px 8px;">删除连线</button>
+          <div style="display:flex;gap:8px;">
+            <button class="pill-btn" onclick="closeModal('edge-modal')">取消</button>
+            <button class="primary-btn" onclick="saveCurrentEdge()">保存连线</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 5：白板快速新增/编辑节点 ==================== -->
+  <div class="modal-overlay" id="board-node-modal" onclick="if(event.target===this) closeModal('board-node-modal')">
+    <div class="modal-box" style="max-width:400px;">
+      <h3 class="serif" id="bn-modal-title" style="margin:0 0 12px;font-size:17px;">新增白板节点</h3>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <input type="text" id="bn-name" class="form-input" placeholder="名称或伏笔原句..." />
+        <input type="text" id="bn-meta" class="form-input" placeholder="角色身份 / 设定分类（选填）" />
+        <textarea id="bn-desc" rows="3" class="form-input" placeholder="详细描述或设定内容..."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button class="pill-btn" onclick="closeModal('board-node-modal')">取消</button>
+          <button class="primary-btn" onclick="saveBoardNodeModal()">保存节点</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div class="toast" id="toast"></div>
+
+  <!-- 打印专用容器 -->
+  <div id="print-area"></div>
+
+  <script>
+    /* ==========================================================================
+       InkIsle v3.0 · 默认示例数据（含角色、地点、世界观设定、伏笔与白板关系网）
+       ========================================================================== */
+    const STORAGE_KEY = 'inkisle_v3_data';
+    const DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2, 8);
+
+    function getDefaultData() {
+      return {
+        theme: 'paper',
+        currentChapterId: 'ch1',
+        updatedAt: Date.now(),
+        locations: [
+          { id: 'loc1', name: '灰港', x: 205, y: 520, desc: '常年被咸湿海雾笼罩的旧渔港，潮汐钟声曾是船只唯一的归航指引。' },
+          { id: 'loc2', name: '沉钟礁', x: 432, y: 462, desc: '退潮时才会露出的玄武岩礁群，海底沉睡着三百年前断裂的青铜巨钟。' },
+          { id: 'loc3', name: '雾林驿站', x: 528, y: 264, desc: '北境雾林边缘的孤立木屋驿站，壁炉常年不熄，过客多为守秘人。' },
+          { id: 'loc4', name: '苍白高塔', x: 838, y: 244, desc: '矗立在苍白高原风口的天文观测塔，收藏着历代潮汐异常的星象手稿。' }
+        ],
+        characters: [
+          { id: 'char1', name: '沈渡', role: '主角 · 听潮人', desc: '左耳佩戴一枚无铭文铜铃，能听见常人无法察觉的潮汐次声波，正在追查十年前灰港失踪案。' },
+          { id: 'char2', name: '林微', role: '星象档案员', desc: '苍白高塔的年轻记录者，随身携带半本被海水浸润过的灰烬航海志，行事冷静克制。' },
+          { id: 'char3', name: '老陈', role: '灰港摆渡人', desc: '在灰港守了四十年码头的独眼老船夫，熟悉沉钟礁的每一处暗流，似乎刻意隐瞒着旧事。' }
+        ],
+        lores: [
+          { id: 'lore1', name: '听潮术与无铭铜铃', tag: '秘术法则', desc: '古老的听潮人血脉能借青铜器物感知海底次声波，但过度聆听会被潮汐记忆反噬。' },
+          { id: 'lore2', name: '归潮号沉船旧案', tag: '历史禁忌', desc: '十年前满载星象仪器的“归潮号”在无风夜离奇沉没，幸存者皆闭口不谈。' },
+          { id: 'lore3', name: '百年大潮周期', tag: '世界观核心', desc: '每逢百年朔望之交，沉寂海峡会短暂退潮露出深海古门，仅持续一个时辰。' }
+        ],
+        boardPositions: {
+          char1: { x: 80,  y: 120 },
+          char2: { x: 80,  y: 350 },
+          char3: { x: 80,  y: 560 },
+          lore1: { x: 390, y: 90  },
+          lore2: { x: 390, y: 310 },
+          lore3: { x: 390, y: 530 },
+          fs1:   { x: 700, y: 80  },
+          fs2:   { x: 700, y: 270 },
+          fs3:   { x: 700, y: 450 },
+          fs4:   { x: 700, y: 630 },
+          loc1:  { x: 1010, y: 120 },
+          loc2:  { x: 1010, y: 310 },
+          loc3:  { x: 1010, y: 480 },
+          loc4:  { x: 1010, y: 640 }
+        },
+        boardEdges: [
+          { id: 'e1', from: 'char1', to: 'lore1', label: '血脉传承', style: 'solid' },
+          { id: 'e2', from: 'char1', to: 'char2', label: '宿命同行', style: 'solid' },
+          { id: 'e3', from: 'char3', to: 'lore2', label: '隐瞒真相', style: 'dashed' },
+          { id: 'e4', from: 'lore1', to: 'fs1',   label: '共鸣触发', style: 'dashed' },
+          { id: 'e5', from: 'lore2', to: 'fs2',   label: '关键旧伤', style: 'dashed' },
+          { id: 'e6', from: 'fs1',   to: 'loc1',  label: '发生地',   style: 'solid' },
+          { id: 'e7', from: 'fs3',   to: 'loc2',  label: '拾获于',   style: 'solid' },
+          { id: 'e8', from: 'fs3',   to: 'loc3',  label: '指针指向', style: 'dashed' },
+          { id: 'e9', from: 'lore3', to: 'fs4',   label: '开启条件', style: 'dashed' },
+          { id: 'e10', from: 'fs4',  to: 'loc4',  label: '藏匿于',   style: 'solid' },
+          { id: 'e11', from: 'char2', to: 'loc4', label: '驻守档案', style: 'solid' }
+        ],
+        routes: [
+          { from: 'loc1', to: 'loc2', label: '乘船 2 日', chapterIndex: 1 },
+          { from: 'loc2', to: 'loc3', label: '北上 3 日', chapterIndex: 2 },
+          { from: 'loc3', to: 'loc4', label: '翻越高原 4 日', chapterIndex: 3 }
+        ],
+        foreshadowings: [
+          { id: 'fs1', quote: '铜铃在无风的夜里轻轻震颤了三下，仿佛回应着海底某处遥远的钟鸣。', chapterId: 'ch1', locationId: 'loc1', status: 'hinted' },
+          { id: 'fs2', quote: '老陈提起十年前那艘“归潮号”时，下意识按住了左袖里一道焦黑的灼痕。', chapterId: 'ch1', locationId: 'loc1', status: 'unresolved' },
+          { id: 'fs3', quote: '礁石缝隙里卡着半枚银质罗盘，指针却死死指着正北方的雾林，而非磁极。', chapterId: 'ch2', locationId: 'loc2', status: 'resolved' },
+          { id: 'fs4', quote: '高塔顶层的星盘裂成两半，缺口恰好与沈渡掌心的铜铃纹路严丝合缝。', chapterId: 'ch4', locationId: 'loc4', status: 'unresolved' }
+        ],
+        chapters: [
+          {
+            id: 'ch1',
+            title: '第一章 灰港无风',
+            time: '霜降 · 初一',
+            locationId: 'loc1',
+            characterIds: ['char1', 'char3'],
+            summary: '沈渡重返被海雾封锁的灰港，向老陈打听十年前沉船旧事，铜铃突然在无风夜自鸣。',
+            content: `<p>十月的<span class="inline-loc" data-loc="loc1">灰港</span>没有风，海面平静得像一块凝固的铅灰玻璃。<span class="inline-char" data-char="char1">沈渡</span>站在石砌码头尽头，听见潮水在木桩下发出极轻的啜泣声。</p><p>堤岸旁的油灯晃了晃，<span class="inline-char" data-char="char3">老陈</span>披着蓑衣从雾里走出来，手里提着一盏快要燃尽的煤油灯。“这片海早就死透了，”老船夫嗓音沙哑，“你回来找什么？”</p><p>“找一口沉下去的钟。”沈渡抬手触碰耳畔，那枚跟随他十年的<span class="inline-fs" data-fs="fs1">铜铃在无风的夜里轻轻震颤了三下，仿佛回应着海底某处遥远的钟鸣。</span></p><p><span class="inline-char" data-char="char3">老陈</span>的脸色在昏黄灯光里骤然沉了下去。<span class="inline-fs" data-fs="fs2">老陈提起十年前那艘“归潮号”时，下意识按住了左袖里一道焦黑的灼痕。</span>沉默良久，他解开缆绳，指了指雾气最浓的东南海面：“明早退潮，我送你去一趟<span class="inline-loc" data-loc="loc2">沉钟礁</span>。”</p>`
+          },
+          {
+            id: 'ch2',
+            title: '第二章 沉钟之下',
+            time: '霜降 · 初三',
+            locationId: 'loc2',
+            characterIds: ['char1', 'char3'],
+            summary: '大退潮露出玄武岩礁群，沈渡在海底青铜巨钟旁拾得异变银罗盘，指向北境雾林。',
+            content: `<p>木船在暗流里颠簸了两日，终于在清晨大退潮时抵近<span class="inline-loc" data-loc="loc2">沉钟礁</span>。墨黑色的礁石如巨兽脊骨般刺破海面，空气里弥漫着铁锈与海藻混合的冷冽气息。</p><p><span class="inline-char" data-char="char1">沈渡</span>沿着湿滑的石阶走下浅滩。清澈的海水之下，半截覆满藤壶的青铜巨钟静静斜卧在沙床里，钟壁上的铭文早已被洋流磨平。</p><p>就在他俯身辨认裂纹时，一抹冷光刺入眼帘。<span class="inline-fs" data-fs="fs3">礁石缝隙里卡着半枚银质罗盘，指针却死死指着正北方的雾林，而非磁极。</span></p><p>远处船头的<span class="inline-char" data-char="char3">老陈</span>忽然敲响铜锣，示意涨潮将至。沈渡将银罗盘收入怀中，抬头望向北方的海岸线——那里云层低垂，隐约可见连绵不绝的<span class="inline-loc" data-loc="loc3">雾林驿站</span>方向。</p>`
+          },
+          {
+            id: 'ch3',
+            title: '第三章 雾林孤灯',
+            time: '霜降 · 初六',
+            locationId: 'loc3',
+            characterIds: ['char1', 'char2'],
+            summary: '沈渡循罗盘北上抵达雾林驿站，与守候多时的星象档案员林微汇合，拼凑灰烬航海志线索。',
+            content: `<p>北上三日，松林间的白雾浓得几乎化不开。当木屋檐下的暖黄灯笼浮现时，<span class="inline-char" data-char="char1">沈渡</span>终于踏入了<span class="inline-loc" data-loc="loc3">雾林驿站</span>。</p><p>壁炉旁早已坐着一人。<span class="inline-char" data-char="char2">林微</span>正用干布细细擦拭一本泛黄的皮面册子，听见推门声也未抬头，只淡淡道：“你比星盘推演的晚了半日，听潮人。”</p><p>沈渡将那枚银罗盘放在木桌上，指针在靠近皮面册子时剧烈抖动起来。林微终于抬眼，眸色如深秋寒潭：“最后一页被人用灰烬涂抹过，只剩下一个‘汐’字。”</p><p>“想要还原那一页，必须去<span class="inline-loc" data-loc="loc4">苍白高塔</span>。”她起身披上斗篷，“天亮前翻过山口，否则暴雪会封死山道。”</p>`
+          },
+          {
+            id: 'ch4',
+            title: '第四章 苍白星盘',
+            time: '霜降 · 初十',
+            locationId: 'loc4',
+            characterIds: ['char1', 'char2'],
+            summary: '二人登上苍白高塔，发现破裂的星盘与沈渡铜铃纹路吻合，锁定百年大潮的最终坐标。',
+            content: `<p>高原的风如刀锋般掠过石壁。<span class="inline-loc" data-loc="loc4">苍白高塔</span>孤零零地刺向铅灰色苍穹，塔身由风化的白岩砌成，每走一步都能听见石阶深处传来的回响。</p><p><span class="inline-char" data-char="char2">林微</span>推开顶层观测室的铁门，漫天星图在穹顶缓缓旋转。室中央是一座巨大的青铜星盘，上面落满细碎的灰烬。</p><p><span class="inline-char" data-char="char1">沈渡</span>走近细看，呼吸微微一滞。<span class="inline-fs" data-fs="fs4">高塔顶层的星盘裂成两半，缺口恰好与沈渡掌心的铜铃纹路严丝合缝。</span></p><p>当铜铃嵌入缺口的刹那，星盘投射出一道微弱的银色光束，越过整片沉寂海峡，直指东南外海的未知深处。“大潮就在三日后，”林微轻声道，“那是唯一一次门开的时刻。”</p>`
+          }
+        ]
+      };
+    }
+
+    /* ==========================================================================
+       运行态 UI 状态与数据加载
+       ========================================================================== */
+    let data = loadFromStorage();
+    const ui = {
+      mode: 'write',
+      leftOpen: window.innerWidth > 960,
+      rightOpen: window.innerWidth > 1080,
+      drawerTab: 'foreshadow',
+      fsFilter: 'all',
+      microOpen: true,
+      focusMode: false,
+      mapChapterIndex: 0,
+      mapTransform: { x: 0, y: 0, scale: 1 },
+      pinMode: false,
+      pendingPin: null,
+      autoPlayTimer: null,
+      saveTimer: null,
+      onlinePeers: new Set([DEVICE_ID]),
+      // 白板状态
+      boardTransform: { x: 40, y: 30, scale: 0.9 },
+      boardFilter: 'all',
+      boardFocusId: null,
+      boardConnectMode: false,
+      boardConnectFrom: null,
+      editingEdgeId: null,
+      pendingEdge: null,
+      editingBoardNode: null
+    };
+
+    const FS_META = {
+      unresolved: { label: '未回收', color: 'var(--color-fs)', bg: 'var(--color-fs-bg)', next: 'hinted' },
+      hinted:     { label: '已铺垫', color: 'var(--color-hinted)', bg: 'var(--color-hinted-bg)', next: 'resolved' },
+      resolved:   { label: '已回收', color: 'var(--color-resolved)', bg: 'var(--color-resolved-bg)', next: 'unresolved' }
+    };
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.chapters) && parsed.chapters.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return getDefaultData();
+    }
+
+    function scheduleSave(broadcast = true) {
+      const dot = document.getElementById('save-dot');
+      const txt = document.getElementById('save-text');
+      if (dot) dot.classList.add('saving');
+      if (txt) txt.textContent = '正在保存...';
+      clearTimeout(ui.saveTimer);
+      ui.saveTimer = setTimeout(() => {
+        data.updatedAt = Date.now();
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+        const timeStr = new Date().toTimeString().slice(0, 8);
+        if (dot) dot.classList.remove('saving');
+        if (txt) txt.textContent = `已保存至本地 · ${timeStr}`;
+        if (broadcast) broadcastState();
+      }, 320);
+    }
+
+    /* ==========================================================================
+       初始化入口
+       ========================================================================== */
+    function init() {
+      if (!data.lores) data.lores = getDefaultData().lores;
+      if (!data.boardPositions) data.boardPositions = getDefaultData().boardPositions;
+      if (!data.boardEdges) data.boardEdges = getDefaultData().boardEdges;
+      setTheme(data.theme || 'paper', false);
+      applySidebarStates();
+      renderChapterList();
+      loadChapter(data.currentChapterId || data.chapters[0].id);
+      renderForeshadowings();
+      renderCodex();
+      updateSlidingPill();
+      setupSelectionListener();
+      setupMapInteractions();
+      setupBoardInteractions();
+      setupFocusHover();
+      setupKeyboardShortcuts();
+      initLanSyncChannel();
+      window.addEventListener('resize', () => updateSlidingPill());
+    }
+
+    function applySidebarStates() {
+      document.getElementById('left-sidebar').classList.toggle('collapsed', !ui.leftOpen || ui.mode !== 'write');
+      document.getElementById('right-drawer').classList.toggle('collapsed', !ui.rightOpen);
+      document.getElementById('drawer-backdrop').classList.toggle('show', ui.rightOpen && window.innerWidth <= 768);
+    }
+
+    /* ==========================================================================
+       主题与模式切换（含弹簧滑动指示器）
+       ========================================================================== */
+    function setTheme(themeName, persist = true) {
+      data.theme = themeName;
+      document.documentElement.setAttribute('data-theme', themeName);
+      document.querySelectorAll('.theme-dot').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.themeBtn === themeName);
+      });
+      if (persist) scheduleSave();
+    }
+
+    function switchMode(mode) {
+      ui.mode = mode;
+      stopMapAutoPlay();
+      document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+      document.querySelectorAll('.mobile-nav-btn[data-mnav]').forEach(b => b.classList.toggle('active', b.dataset.mnav === mode));
+      updateSlidingPill();
+
+      document.querySelectorAll('.view-pane').forEach(v => v.classList.remove('active'));
+      document.getElementById(`view-${mode}`).classList.add('active');
+      applySidebarStates();
+
+      if (mode === 'outline') renderOutline();
+      if (mode === 'map') {
+        const idx = data.chapters.findIndex(c => c.id === data.currentChapterId);
+        ui.mapChapterIndex = idx >= 0 ? idx : 0;
+        renderMap();
+      }
+      if (mode === 'board') {
+        renderBoard();
+      }
+    }
+
+    function setupFocusHover() {
+      const zone = document.getElementById('focus-hover-zone');
+      const nav = document.getElementById('top-nav');
+      zone.addEventListener('mouseenter', () => {
+        if (ui.focusMode) document.body.classList.add('focus-nav-peek');
+      });
+      nav.addEventListener('mouseleave', () => {
+        if (ui.focusMode) document.body.classList.remove('focus-nav-peek');
+      });
+    }
+
+    /* ==========================================================================
+       写作态：章节管理、微纲与编辑器
+       ========================================================================== */
+    function countWords(html) {
+      const div = document.createElement('div');
+      div.innerHTML = html || '';
+      return (div.textContent || '').replace(/\s+/g, '').length;
+    }
+
+    function renderChapterList() {
+      let total = 0;
+      const list = document.getElementById('chapter-list');
+      list.innerHTML = data.chapters.map(ch => {
+        const wc = countWords(ch.content);
+        total += wc;
+        const loc = data.locations.find(l => l.id === ch.locationId);
+        const active = ch.id === data.currentChapterId;
+        return `
+          <div class="chapter-item ${active ? 'active' : ''}" onclick="loadChapter('${ch.id}')">
+            <div class="chapter-item-title">${ch.title}</div>
+            <div class="chapter-item-meta">
+              <span>${loc ? loc.name : '未定地点'}</span>
+              <span>${wc} 字</span>
+            </div>
+            ${data.chapters.length > 1 ? `<button class="chapter-del-btn" title="删除章节" onclick="deleteChapter('${ch.id}', event)">✕</button>` : ''}
+          </div>
+        `;
+      }).join('');
+      document.getElementById('total-words').textContent = `${total} 字`;
+    }
+
+    function loadChapter(chId) {
+      const ch = data.chapters.find(c => c.id === chId) || data.chapters[0];
+      if (!ch) return;
+      data.currentChapterId = ch.id;
+      document.getElementById('editor-title').value = ch.title;
+      document.getElementById('editor-body').innerHTML = ch.content;
+      updateWordRing(ch.content);
+      renderMicroOutline(ch);
+      renderChapterList();
+      if (window.innerWidth <= 768) {
+        ui.leftOpen = false;
+        applySidebarStates();
+      }
+    }
+
+    function updateWordRing(html) {
+      const wc = countWords(html);
+      document.getElementById('word-count-top').textContent = `${wc} 字`;
+      const target = 1000;
+      const pct = Math.min(1, wc / target);
+      const circ = 56.55;
+      document.getElementById('word-ring-progress').style.strokeDashoffset = (circ * (1 - pct)).toFixed(2);
+    }
+
+    function renderMicroOutline(ch) {
+      const loc = data.locations.find(l => l.id === ch.locationId);
+      document.getElementById('micro-time').textContent = ch.time || '';
+      document.getElementById('micro-preview').textContent = ch.summary || '';
+      document.getElementById('micro-summary').textContent = ch.summary || '暂无微纲描述';
+      document.getElementById('micro-loc-btn').textContent = `⌖ ${loc ? loc.name : '未关联地点'}`;
+      document.getElementById('micro-chars').innerHTML = (ch.characterIds || []).map(cid => {
+        const c = data.characters.find(x => x.id === cid);
+        return c ? `<button class="tag-chip" onclick="openCodexCard('${c.id}')" style="background:var(--color-char-bg);color:var(--color-char);">${c.name}</button>` : '';
+      }).join('');
+    }
+
+    function toggleMicroOutline() {
+      ui.microOpen = !ui.microOpen;
+      document.getElementById('micro-body').classList.toggle('hidden', !ui.microOpen);
+      document.getElementById('micro-arrow').style.transform = ui.microOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
+    }
+
+    function onTitleInput(val) {
+      const ch = data.chapters.find(c => c.id === data.currentChapterId);
+      if (ch) { ch.title = val; renderChapterList(); scheduleSave(); }
+    }
+
+    function onBodyInput() {
+      const ch = data.chapters.find(c => c.id === data.currentChapterId);
+      const html = document.getElementById('editor-body').innerHTML;
+      if (ch) { ch.content = html; updateWordRing(html); renderChapterList(); scheduleSave(); }
+    }
+
+    function addNewChapter() {
+      const idx = data.chapters.length + 1;
+      const id = 'ch_' + Date.now();
+      const locId = data.locations[data.locations.length - 1]?.id || 'loc1';
+      data.chapters.push({
+        id,
+        title: `第${idx}章 新章节`,
+        time: `霜降 · 续${idx}`,
+        locationId: locId,
+        characterIds: ['char1'],
+        summary: '在此记录本章核心冲突与剧情推进目标...',
+        content: '<p>海风掠过窗棂，新的故事在这里缓缓展开……</p>'
+      });
+      loadChapter(id);
+      scheduleSave();
+      showToast('已新建章节');
+    }
+
+    function deleteChapter(chId, e) {
+      e.stopPropagation();
+      if (data.chapters.length <= 1) return showToast('至少保留一个章节');
+      data.chapters = data.chapters.filter(c => c.id !== chId);
+      if (data.currentChapterId === chId) loadChapter(data.chapters[0].id);
+      else renderChapterList();
+      if (ui.mode === 'outline') renderOutline();
+      scheduleSave();
+      showToast('已删除章节');
+    }
+
+    function onEditorClick(e) {
+      const c = e.target.closest('.inline-char');
+      if (c) return openCodexCard(c.dataset.char);
+      const l = e.target.closest('.inline-loc');
+      if (l) return openCodexCard(l.dataset.loc);
+      const f = e.target.closest('.inline-fs');
+      if (f) return openFsCard(f.dataset.fs);
+    }
+
+    function jumpToCurrentChapterMap() {
+      switchMode('map');
+    }
+
+    /* 划词标记伏笔 */
+    function setupSelectionListener() {
+      const bubble = document.getElementById('selection-bubble');
+      document.addEventListener('selectionchange', () => {
+        if (ui.mode !== 'write') return bubble.classList.remove('show');
+        const sel = window.getSelection();
+        const editor = document.getElementById('editor-body');
+        if (!sel || sel.isCollapsed || !editor.contains(sel.anchorNode)) {
+          return bubble.classList.remove('show');
+        }
+        const txt = sel.toString().trim();
+        if (txt.length < 2) return bubble.classList.remove('show');
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        bubble.style.left = `${Math.max(12, Math.min(window.innerWidth - 130, rect.left + rect.width / 2 - 58))}px`;
+        bubble.style.top = `${Math.max(64, rect.top - 44)}px`;
+        bubble.classList.add('show');
+      });
+    }
+
+    function markSelectionAsFs(e) {
+      e.preventDefault();
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      const text = sel.toString().trim();
+      if (!text) return;
+      const fsId = 'fs_' + Date.now();
+      const ch = data.chapters.find(c => c.id === data.currentChapterId);
+      try {
+        const range = sel.getRangeAt(0);
+        const span = document.createElement('span');
+        span.className = 'inline-fs';
+        span.dataset.fs = fsId;
+        span.textContent = text;
+        range.deleteContents();
+        range.insertNode(span);
+      } catch (err) {}
+      sel.removeAllRanges();
+      document.getElementById('selection-bubble').classList.remove('show');
+
+      data.foreshadowings.unshift({
+        id: fsId, quote: text, chapterId: ch.id, locationId: ch.locationId, status: 'unresolved'
+      });
+      ensureBoardPos(fsId, 'foreshadow');
+      onBodyInput();
+      openFsCard(fsId);
+      showToast('✦ 已标记为伏笔并同步至抽屉与白板');
+    }
+
+    /* ==========================================================================
+       大纲编排态
+       ========================================================================== */
+    function renderOutline() {
+      const grid = document.getElementById('outline-grid');
+      grid.innerHTML = data.chapters.map((ch, i) => {
+        const loc = data.locations.find(l => l.id === ch.locationId);
+        const wc = countWords(ch.content);
+        const chFs = data.foreshadowings.filter(f => f.chapterId === ch.id);
+        return `
+          <div class="outline-card">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg-subtle);color:var(--text-muted);">${ch.time}</span>
+                <span style="font-size:11px;font-weight:600;color:var(--color-loc);">${loc ? loc.name : '未定地点'}</span>
+              </div>
+              <h3 class="serif" style="margin:0 0 10px;font-size:16px;">${ch.title}</h3>
+              <textarea class="outline-textarea" oninput="updateSummary('${ch.id}', this.value)">${ch.summary}</textarea>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border-subtle);">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:11.5px;color:var(--text-muted);">${wc} 字</span>
+                <div style="display:flex;gap:4px;" title="本章伏笔状态">
+                  ${chFs.map(f => `<span style="width:7px;height:7px;border-radius:50%;background:${FS_META[f.status].color};"></span>`).join('')}
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;">
+                ${i > 0 ? `<button class="icon-btn" style="width:26px;height:26px;font-size:12px;" title="上移" onclick="moveChapter(${i}, -1)">↑</button>` : ''}
+                ${i < data.chapters.length - 1 ? `<button class="icon-btn" style="width:26px;height:26px;font-size:12px;" title="下移" onclick="moveChapter(${i}, 1)">↓</button>` : ''}
+                <button class="pill-btn" style="height:26px;padding:0 10px;" onclick="loadChapter('${ch.id}'); switchMode('write');">写作 →</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateSummary(chId, val) {
+      const ch = data.chapters.find(c => c.id === chId);
+      if (ch) {
+        ch.summary = val;
+        if (chId === data.currentChapterId) renderMicroOutline(ch);
+        scheduleSave();
+      }
+    }
+
+    function moveChapter(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= data.chapters.length) return;
+      [data.chapters[idx], data.chapters[target]] = [data.chapters[target], data.chapters[idx]];
+      renderOutline();
+      renderChapterList();
+      scheduleSave();
+    }
+
+    /* ==========================================================================
+       右侧抽屉：伏笔与设定
+       ========================================================================== */
+    function switchDrawerTab(tab) {
+      ui.drawerTab = tab;
+      document.querySelectorAll('.drawer-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.dtab === tab));
+      document.getElementById('panel-foreshadow').style.display = tab === 'foreshadow' ? 'flex' : 'none';
+      document.getElementById('panel-codex').style.display = tab === 'codex' ? 'flex' : 'none';
+      if (tab === 'foreshadow') renderForeshadowings();
+      else renderCodex();
+    }
+
+    function toggleInlineForm(id) {
+      const el = document.getElementById(id);
+      const show = el.style.display === 'none';
+      el.style.display = show ? 'flex' : 'none';
+      if (show && id === 'add-fs-form') {
+        document.getElementById('new-fs-loc').innerHTML = data.locations.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+      }
+    }
+
+    function renderForeshadowings(flashId = null) {
+      const unres = data.foreshadowings.filter(f => f.status === 'unresolved').length;
+      document.getElementById('drawer-badge-dot').style.display = unres > 0 ? 'block' : 'none';
+
+      const filters = [
+        { k: 'all', t: `全部 ${data.foreshadowings.length}` },
+        { k: 'unresolved', t: `未回收 ${unres}` },
+        { k: 'hinted', t: `已铺垫 ${data.foreshadowings.filter(f => f.status === 'hinted').length}` },
+        { k: 'resolved', t: `已回收 ${data.foreshadowings.filter(f => f.status === 'resolved').length}` }
+      ];
+      document.getElementById('fs-filter-bar').innerHTML = filters.map(f => `
+        <button onclick="ui.fsFilter='${f.k}'; renderForeshadowings();"
+          style="padding:3px 8px;border-radius:999px;background:${ui.fsFilter===f.k?'var(--bg-hover)':'transparent'};color:${ui.fsFilter===f.k?'var(--text-primary)':'var(--text-muted)'};">
+          ${f.t}
+        </button>
+      `).join('');
+
+      const items = data.foreshadowings.filter(f => ui.fsFilter === 'all' || f.status === ui.fsFilter);
+      document.getElementById('fs-list').innerHTML = items.length ? items.map(f => {
+        const m = FS_META[f.status];
+        const ch = data.chapters.find(c => c.id === f.chapterId);
+        const loc = data.locations.find(l => l.id === f.locationId);
+        return `
+          <div id="fsc-${f.id}" class="card-item ${flashId === f.id ? 'flash' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <span style="font-size:11px;color:var(--text-muted);">${ch ? ch.title.split(' ')[0] : '未定'} · <span style="color:var(--color-loc);">${loc ? loc.name : '未知'}</span></span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button onclick="jumpToBoardNode('${f.id}')" style="font-size:10.5px;color:var(--text-muted);" title="在白板中查看">白板→</button>
+                <button onclick="cycleFsStatus('${f.id}')" style="font-size:11px;padding:2px 8px;border-radius:999px;font-weight:500;background:${m.bg};color:${m.color};">${m.label}</button>
+              </div>
+            </div>
+            <div class="serif" style="font-size:12.5px;line-height:1.65;">“${f.quote}”</div>
+          </div>
+        `;
+      }).join('') : `<div style="text-align:center;padding:36px 0;font-size:12px;color:var(--text-muted);">暂无符合条件的伏笔</div>`;
+
+      if (flashId) document.getElementById(`fsc-${flashId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function cycleFsStatus(id) {
+      const f = data.foreshadowings.find(x => x.id === id);
+      if (!f) return;
+      f.status = FS_META[f.status].next;
+      renderForeshadowings();
+      if (ui.mode === 'map') renderMap();
+      if (ui.mode === 'outline') renderOutline();
+      scheduleSave();
+      showToast(`伏笔已流转为「${FS_META[f.status].label}」`);
+    }
+
+    function openFsCard(id) {
+      toggleRightDrawer(true);
+      ui.fsFilter = 'all';
+      switchDrawerTab('foreshadow');
+      renderForeshadowings(id);
+    }
+
+    function submitNewFs() {
+      const q = document.getElementById('new-fs-quote').value.trim();
+      const locId = document.getElementById('new-fs-loc').value;
+      if (!q) return showToast('请输入伏笔内容');
+      const fsId = 'fs_' + Date.now();
+      data.foreshadowings.unshift({ id: fsId, quote: q, chapterId: data.currentChapterId, locationId: locId, status: 'unresolved' });
+      ensureBoardPos(fsId, 'foreshadow');
+      document.getElementById('new-fs-quote').value = '';
+      document.getElementById('add-fs-form').style.display = 'none';
+      renderForeshadowings();
+      if (ui.mode === 'board') renderBoard();
+      scheduleSave();
+      showToast('已新增伏笔');
+    }
+
+    function renderCodex(flashId = null) {
+      const kw = (document.getElementById('codex-search')?.value || '').trim().toLowerCase();
+      const chars = data.characters.filter(c => c.name.toLowerCase().includes(kw) || c.desc.toLowerCase().includes(kw));
+      const locs = data.locations.filter(l => l.name.toLowerCase().includes(kw) || l.desc.toLowerCase().includes(kw));
+      const lores = (data.lores || []).filter(l => l.name.toLowerCase().includes(kw) || l.desc.toLowerCase().includes(kw));
+
+      document.getElementById('codex-list').innerHTML = `
+        <div>
+          <div style="font-size:11.5px;font-weight:600;color:var(--color-char);margin-bottom:8px;">● 人物档案 (${chars.length})</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${chars.map(c => `
+              <div id="cdx-${c.id}" class="card-item ${flashId === c.id ? 'flash' : ''}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <strong class="serif" style="font-size:14px;">${c.name}</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button onclick="jumpToBoardNode('${c.id}')" style="font-size:10.5px;color:var(--text-muted);">白板→</button>
+                    <span style="font-size:10.5px;padding:1px 7px;border-radius:6px;background:var(--color-char-bg);color:var(--color-char);">${c.role || '角色'}</span>
+                  </div>
+                </div>
+                <div style="font-size:12px;line-height:1.6;color:var(--text-secondary);">${c.desc}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11.5px;font-weight:600;color:var(--color-loc);margin-bottom:8px;">● 地点设定 (${locs.length})</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${locs.map(l => `
+              <div id="cdx-${l.id}" class="card-item ${flashId === l.id ? 'flash' : ''}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <strong class="serif" style="font-size:14px;">${l.name}</strong>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <button onclick="jumpToBoardNode('${l.id}')" style="font-size:10.5px;color:var(--text-muted);">白板→</button>
+                    <button onclick="switchMode('map'); openPinPopover('${l.id}')" style="font-size:11px;color:var(--color-loc);">地图 →</button>
+                  </div>
+                </div>
+                <div style="font-size:12px;line-height:1.6;color:var(--text-secondary);">${l.desc}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11.5px;font-weight:600;color:var(--color-lore);margin-bottom:8px;">● 世界观设定 (${lores.length})</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${lores.map(l => `
+              <div id="cdx-${l.id}" class="card-item ${flashId === l.id ? 'flash' : ''}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <strong class="serif" style="font-size:14px;">${l.name}</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button onclick="jumpToBoardNode('${l.id}')" style="font-size:10.5px;color:var(--text-muted);">白板→</button>
+                    <span style="font-size:10.5px;padding:1px 7px;border-radius:6px;background:var(--color-lore-bg);color:var(--color-lore);">${l.tag || '设定'}</span>
+                  </div>
+                </div>
+                <div style="font-size:12px;line-height:1.6;color:var(--text-secondary);">${l.desc}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      if (flashId) document.getElementById(`cdx-${flashId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function openCodexCard(id) {
+      toggleRightDrawer(true);
+      switchDrawerTab('codex');
+      renderCodex(id);
+    }
+
+    function submitNewCodex() {
+      const type = document.getElementById('new-codex-type').value;
+      const name = document.getElementById('new-codex-name').value.trim();
+      const desc = document.getElementById('new-codex-desc').value.trim();
+      if (!name) return showToast('请输入设定名称');
+      let newId = '';
+      if (type === 'character') {
+        newId = 'char_' + Date.now();
+        data.characters.push({ id: newId, name, role: '自定义角色', desc: desc || '暂无描述' });
+      } else if (type === 'location') {
+        newId = 'loc_' + Date.now();
+        data.locations.push({ id: newId, name, x: 600, y: 360, desc: desc || '暂无描述' });
+      } else {
+        newId = 'lore_' + Date.now();
+        data.lores.push({ id: newId, name, tag: '世界观', desc: desc || '暂无描述' });
+      }
+      ensureBoardPos(newId, type);
+      document.getElementById('new-codex-name').value = '';
+      document.getElementById('new-codex-desc').value = '';
+      document.getElementById('add-codex-form').style.display = 'none';
+      renderCodex();
+      if (ui.mode === 'board') renderBoard();
+      scheduleSave();
+      showToast('已保存新设定并同步至白板');
+    }
+
+    /* ==========================================================================
+       自由关系白板态 (Freeform Relation Board)
+       ========================================================================== */
+    const BOARD_TYPE_META = {
+      character:  { label: '角色', color: 'var(--color-char)', bg: 'var(--color-char-bg)' },
+      location:   { label: '地点', color: 'var(--color-loc)',  bg: 'var(--color-loc-bg)' },
+      lore:       { label: '设定', color: 'var(--color-lore)', bg: 'var(--color-lore-bg)' },
+      foreshadow: { label: '伏笔', color: 'var(--color-fs)',   bg: 'var(--color-fs-bg)' }
+    };
+
+    function getAllBoardNodes() {
+      const nodes = [];
+      data.characters.forEach(c => nodes.push({ id: c.id, type: 'character', title: c.name, desc: c.desc, meta: c.role || '角色' }));
+      data.locations.forEach(l => nodes.push({ id: l.id, type: 'location', title: l.name, desc: l.desc, meta: '地图坐标' }));
+      (data.lores || []).forEach(l => nodes.push({ id: l.id, type: 'lore', title: l.name, desc: l.desc, meta: l.tag || '世界观' }));
+      data.foreshadowings.forEach(f => {
+        const ch = data.chapters.find(c => c.id === f.chapterId);
+        nodes.push({
+          id: f.id, type: 'foreshadow',
+          title: f.quote.length > 16 ? f.quote.slice(0, 16) + '…' : f.quote,
+          desc: f.quote,
+          meta: `${FS_META[f.status].label} · ${ch ? ch.title.split(' ')[0] : '未定'}`,
+          status: f.status,
+          chapterId: f.chapterId
+        });
+      });
+      return nodes;
+    }
+
+    function ensureBoardPos(id, type) {
+      if (!data.boardPositions) data.boardPositions = {};
+      if (!data.boardPositions[id]) {
+        const colMap = { character: 80, lore: 390, foreshadow: 700, location: 1010 };
+        const count = Object.keys(data.boardPositions).length;
+        data.boardPositions[id] = {
+          x: (colMap[type] || 400) + ((count % 3) * 24),
+          y: 120 + ((count % 5) * 140)
+        };
+      }
+      return data.boardPositions[id];
+    }
+
+    function applyBoardTransform() {
+      const { x, y, scale } = ui.boardTransform;
+      const vp = document.getElementById('board-viewport');
+      if (vp) vp.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    }
+
+    function renderBoard() {
+      const allNodes = getAllBoardNodes();
+      let visibleIds = new Set(allNodes.map(n => n.id));
+
+      if (ui.boardFilter === 'unresolved_chain') {
+        const seed = new Set(allNodes.filter(n => n.type === 'foreshadow' && n.status !== 'resolved').map(n => n.id));
+        visibleIds = new Set(seed);
+        (data.boardEdges || []).forEach(e => {
+          if (seed.has(e.from)) visibleIds.add(e.to);
+          if (seed.has(e.to)) visibleIds.add(e.from);
+        });
+      } else if (ui.boardFilter !== 'all') {
+        visibleIds = new Set(allNodes.filter(n => n.type === ui.boardFilter).map(n => n.id));
+      }
+
+      const nodes = allNodes.filter(n => visibleIds.has(n.id));
+      const edges = (data.boardEdges || []).filter(e => visibleIds.has(e.from) && visibleIds.has(e.to));
+
+      // 聚焦集合计算
+      const stage = document.getElementById('board-stage');
+      const focusNeighbors = new Set();
+      if (ui.boardFocusId && visibleIds.has(ui.boardFocusId)) {
+        stage.classList.add('has-focus');
+        focusNeighbors.add(ui.boardFocusId);
+        edges.forEach(e => {
+          if (e.from === ui.boardFocusId) focusNeighbors.add(e.to);
+          if (e.to === ui.boardFocusId) focusNeighbors.add(e.from);
+        });
+      } else {
+        stage.classList.remove('has-focus');
+        ui.boardFocusId = null;
+      }
+
+      // 渲染节点卡片
+      const nodesLayer = document.getElementById('board-nodes-layer');
+      nodesLayer.innerHTML = nodes.map(n => {
+        const pos = ensureBoardPos(n.id, n.type);
+        const tm = BOARD_TYPE_META[n.type];
+        const isFocused = ui.boardFocusId === n.id;
+        const isDimmed = ui.boardFocusId && !focusNeighbors.has(n.id);
+        const isConnSrc = ui.boardConnectFrom === n.id;
+        return `
+          <div class="board-node ${isFocused ? 'focused' : ''} ${isDimmed ? 'dimmed' : ''} ${isConnSrc ? 'connect-source' : ''}"
+            data-node-id="${n.id}" data-node-type="${n.type}"
+            style="left:${pos.x}px; top:${pos.y}px;">
+            <div class="node-accent-bar" style="background:${tm.color};"></div>
+            <div class="node-header">
+              <span class="node-type-pill" style="background:${tm.bg};color:${tm.color};">${tm.label}</span>
+              <div class="node-actions">
+                <button class="node-act-btn" title="编辑" onclick="openBoardNodeModal('${n.type}', '${n.id}', event)">✎</button>
+                <button class="node-act-btn" title="跳转查看" onclick="jumpFromBoardNode('${n.type}', '${n.id}', event)">↗</button>
+                <button class="node-act-btn" title="删除" onclick="deleteBoardNode('${n.type}', '${n.id}', event)">✕</button>
+              </div>
+            </div>
+            <div class="node-title serif">${n.title}</div>
+            <div class="node-desc">${n.desc}</div>
+            <div class="node-meta">
+              <span>${n.meta}</span>
+              <span>${(data.boardEdges || []).filter(e => e.from === n.id || e.to === n.id).length} 关联</span>
+            </div>
+            <div class="node-port" data-port-id="${n.id}" title="拖拽连线"></div>
+          </div>
+        `;
+      }).join('');
+
+      renderBoardEdges(edges, focusNeighbors);
+      document.getElementById('board-stats').textContent = `${nodes.length} 节点 · ${edges.length} 条关联`;
+      applyBoardTransform();
+    }
+
+    function renderBoardEdges(edges, focusNeighbors = new Set()) {
+      const layer = document.getElementById('board-edges-layer');
+      layer.innerHTML = edges.map(e => {
+        const p1 = data.boardPositions[e.from];
+        const p2 = data.boardPositions[e.to];
+        if (!p1 || !p2) return '';
+        const x1 = p1.x + 236, y1 = p1.y + 62;
+        const x2 = p2.x, y2 = p2.y + 62;
+        const dx = Math.max(60, Math.abs(x2 - x1) * 0.45);
+        const d = `M ${x1},${y1} C ${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const isHigh = ui.boardFocusId && (e.from === ui.boardFocusId || e.to === ui.boardFocusId);
+        const isDim = ui.boardFocusId && !isHigh;
+        const label = e.label || '关联';
+        const pillW = Math.max(44, label.length * 12 + 18);
+        return `
+          <g class="board-edge-group ${isHigh ? 'highlighted' : ''} ${isDim ? 'dimmed' : ''}" onclick="openEdgeModal('${e.id}', event)">
+            <path class="board-edge-hit" d="${d}"/>
+            <path class="board-edge-path" d="${d}"
+              stroke-dasharray="${e.style === 'dashed' ? '6 4' : 'none'}"
+              marker-end="url(#${isHigh ? 'arrow-active' : 'arrow-normal'})"/>
+            <g class="board-edge-label-wrap" transform="translate(${mx}, ${my})">
+              <rect class="board-edge-pill" x="${-pillW/2}" y="-11" width="${pillW}" height="22" rx="11"/>
+              <text class="board-edge-text" x="0" y="0">${label}</text>
+            </g>
+          </g>
+        `;
+      }).join('');
+    }
+
+    function setupBoardInteractions() {
+      const stage = document.getElementById('board-stage');
+      let panning = false, panStart = { x: 0, y: 0 };
+      let draggingNode = null, nodeEl = null, dragOffset = { x: 0, y: 0 }, didDrag = false;
+      let connectingPortFrom = null;
+
+      function screenToBoard(cx, cy) {
+        const rect = stage.getBoundingClientRect();
+        return {
+          x: (cx - rect.left - ui.boardTransform.x) / ui.boardTransform.scale,
+          y: (cy - rect.top - ui.boardTransform.y) / ui.boardTransform.scale
+        };
+      }
+
+      function onDown(cx, cy, target) {
+        if (target.closest('.board-panel') || target.closest('.node-act-btn') || target.closest('.board-edge-group')) return;
+
+        // 1. 拖拽锚点连线
+        const port = target.closest('.node-port');
+        if (port) {
+          connectingPortFrom = port.dataset.portId;
+          return;
+        }
+
+        // 2. 点击/拖拽节点
+        const card = target.closest('.board-node');
+        if (card) {
+          const nid = card.dataset.nodeId;
+          if (ui.boardConnectMode) {
+            handleConnectClick(nid);
+            return;
+          }
+          draggingNode = nid;
+          nodeEl = card;
+          didDrag = false;
+          const pt = screenToBoard(cx, cy);
+          const pos = data.boardPositions[nid];
+          dragOffset = { x: pt.x - pos.x, y: pt.y - pos.y };
+          card.classList.add('dragging');
+          return;
+        }
+
+        // 3. 拖拽空白画布平移
+        panning = true;
+        didDrag = false;
+        panStart = { x: cx - ui.boardTransform.x, y: cy - ui.boardTransform.y };
+      }
+
+      function onMove(cx, cy) {
+        if (connectingPortFrom) {
+          const p1 = data.boardPositions[connectingPortFrom];
+          const pt = screenToBoard(cx, cy);
+          const x1 = p1.x + 236, y1 = p1.y + 62;
+          const dx = Math.max(50, Math.abs(pt.x - x1) * 0.45);
+          const prev = document.getElementById('board-preview-edge');
+          prev.setAttribute('d', `M ${x1},${y1} C ${x1 + dx},${y1} ${pt.x - dx},${pt.y} ${pt.x},${pt.y}`);
+          prev.style.display = 'block';
+          return;
+        }
+        if (draggingNode && nodeEl) {
+          didDrag = true;
+          const pt = screenToBoard(cx, cy);
+          const nx = Math.round(pt.x - dragOffset.x);
+          const ny = Math.round(pt.y - dragOffset.y);
+          data.boardPositions[draggingNode] = { x: nx, y: ny };
+          nodeEl.style.left = `${nx}px`;
+          nodeEl.style.top = `${ny}px`;
+          const visEdges = (data.boardEdges || []).filter(e =>
+            document.querySelector(`.board-node[data-node-id="${e.from}"]`) &&
+            document.querySelector(`.board-node[data-node-id="${e.to}"]`)
+          );
+          renderBoardEdges(visEdges);
+          return;
+        }
+        if (panning) {
+          didDrag = true;
+          ui.boardTransform.x = cx - panStart.x;
+          ui.boardTransform.y = cy - panStart.y;
+          applyBoardTransform();
+        }
+      }
+
+      function onUp(target) {
+        if (connectingPortFrom) {
+          document.getElementById('board-preview-edge').style.display = 'none';
+          const destCard = target?.closest?.('.board-node');
+          if (destCard && destCard.dataset.nodeId !== connectingPortFrom) {
+            openNewEdgeModal(connectingPortFrom, destCard.dataset.nodeId);
+          }
+          connectingPortFrom = null;
+          return;
+        }
+        if (draggingNode && nodeEl) {
+          nodeEl.classList.remove('dragging');
+          if (didDrag) scheduleSave();
+          else {
+            ui.boardFocusId = ui.boardFocusId === draggingNode ? null : draggingNode;
+            renderBoard();
+          }
+          draggingNode = null;
+          nodeEl = null;
+          return;
+        }
+        if (panning) {
+          if (!didDrag && ui.boardFocusId) {
+            ui.boardFocusId = null;
+            renderBoard();
+          }
+          panning = false;
+        }
+      }
+
+      stage.addEventListener('mousedown', e => onDown(e.clientX, e.clientY, e.target));
+      window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', e => onUp(e.target));
+      stage.addEventListener('wheel', e => {
+        e.preventDefault();
+        zoomBoard(e.deltaY < 0 ? 1.08 : 0.92);
+      }, { passive: false });
+
+      stage.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) onDown(e.touches[0].clientX, e.touches[0].clientY, e.target);
+      }, { passive: true });
+      stage.addEventListener('touchmove', e => {
+        if (e.touches.length === 1 && (draggingNode || panning || connectingPortFrom)) {
+          e.preventDefault();
+          onMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+      stage.addEventListener('touchend', e => onUp(e.target));
+    }
+
+    function toggleBoardConnectMode() {
+      ui.boardConnectMode = !ui.boardConnectMode;
+      ui.boardConnectFrom = null;
+      const btn = document.getElementById('btn-connect-mode');
+      btn.style.borderColor = ui.boardConnectMode ? 'var(--color-fs)' : 'var(--border-subtle)';
+      btn.style.color = ui.boardConnectMode ? 'var(--color-fs)' : 'var(--text-secondary)';
+      document.getElementById('board-stage').classList.toggle('connect-mode', ui.boardConnectMode);
+      if (ui.boardConnectMode) showToast('连线模式已开启：依次点击两个节点建立关联');
+      renderBoard();
+    }
+
+    function handleConnectClick(nid) {
+      if (!ui.boardConnectFrom) {
+        ui.boardConnectFrom = nid;
+        renderBoard();
+        showToast('已选中起点，请点击目标节点');
+      } else if (ui.boardConnectFrom === nid) {
+        ui.boardConnectFrom = null;
+        renderBoard();
+      } else {
+        openNewEdgeModal(ui.boardConnectFrom, nid);
+        ui.boardConnectFrom = null;
+        renderBoard();
+      }
+    }
+
+    function openNewEdgeModal(from, to) {
+      ui.editingEdgeId = null;
+      ui.pendingEdge = { from, to };
+      document.getElementById('edge-modal-title').textContent = '新建关系连线';
+      document.getElementById('edge-label-input').value = '';
+      document.querySelector('input[name="edge-style"][value="dashed"]').checked = true;
+      document.getElementById('edge-del-btn').style.visibility = 'hidden';
+      openModal('edge-modal');
+    }
+
+    function openEdgeModal(edgeId, e) {
+      if (e) e.stopPropagation();
+      const edge = (data.boardEdges || []).find(x => x.id === edgeId);
+      if (!edge) return;
+      ui.editingEdgeId = edgeId;
+      ui.pendingEdge = null;
+      document.getElementById('edge-modal-title').textContent = '编辑关系连线';
+      document.getElementById('edge-label-input').value = edge.label || '';
+      document.querySelector(`input[name="edge-style"][value="${edge.style || 'solid'}"]`).checked = true;
+      document.getElementById('edge-del-btn').style.visibility = 'visible';
+      openModal('edge-modal');
+    }
+
+    function saveCurrentEdge() {
+      const label = document.getElementById('edge-label-input').value.trim() || '关联';
+      const style = document.querySelector('input[name="edge-style"]:checked').value;
+      if (ui.editingEdgeId) {
+        const edge = data.boardEdges.find(x => x.id === ui.editingEdgeId);
+        if (edge) { edge.label = label; edge.style = style; }
+      } else if (ui.pendingEdge) {
+        data.boardEdges.push({ id: 'e_' + Date.now(), from: ui.pendingEdge.from, to: ui.pendingEdge.to, label, style });
+      }
+      closeModal('edge-modal');
+      renderBoard();
+      scheduleSave();
+      showToast('关系连线已保存');
+    }
+
+    function deleteCurrentEdge() {
+      if (!ui.editingEdgeId) return;
+      data.boardEdges = data.boardEdges.filter(x => x.id !== ui.editingEdgeId);
+      closeModal('edge-modal');
+      renderBoard();
+      scheduleSave();
+      showToast('已删除连线');
+    }
+
+    function setBoardFilter(f) {
+      ui.boardFilter = f;
+      document.querySelectorAll('.board-filter-btn').forEach(b => b.classList.toggle('active', b.dataset.bf === f));
+      renderBoard();
+    }
+
+    function zoomBoard(factor) {
+      ui.boardTransform.scale = Math.min(2.0, Math.max(0.45, ui.boardTransform.scale * factor));
+      applyBoardTransform();
+    }
+    function resetBoardView() { ui.boardTransform = { x: 40, y: 30, scale: 0.9 }; applyBoardTransform(); }
+    function fitBoardToScreen() {
+      ui.boardTransform = { x: 24, y: 66, scale: window.innerWidth < 768 ? 0.55 : 0.78 };
+      applyBoardTransform();
+    }
+
+    function autoArrangeBoard() {
+      const groups = { character: [], lore: [], foreshadow: [], location: [] };
+      getAllBoardNodes().forEach(n => groups[n.type]?.push(n));
+      const cols = ['character', 'lore', 'foreshadow', 'location'];
+      cols.forEach((col, ci) => {
+        groups[col].forEach((n, ri) => {
+          data.boardPositions[n.id] = { x: 70 + ci * 310, y: 100 + ri * 185 };
+        });
+      });
+      renderBoard();
+      scheduleSave();
+      showToast('✦ 已按分类自动整理白板布局');
+    }
+
+    function jumpToBoardNode(id) {
+      ui.boardFocusId = id;
+      ui.boardFilter = 'all';
+      switchMode('board');
+      const pos = data.boardPositions[id];
+      if (pos) {
+        const stage = document.getElementById('board-stage');
+        ui.boardTransform.x = Math.round(stage.clientWidth / 2 - (pos.x + 118) * ui.boardTransform.scale);
+        ui.boardTransform.y = Math.round(stage.clientHeight / 2 - (pos.y + 60) * ui.boardTransform.scale);
+        applyBoardTransform();
+      }
+      if (window.innerWidth <= 768) toggleRightDrawer(false);
+    }
+
+    function jumpFromBoardNode(type, id, e) {
+      if (e) e.stopPropagation();
+      if (type === 'location') { switchMode('map'); openPinPopover(id); }
+      else if (type === 'foreshadow') {
+        const f = data.foreshadowings.find(x => x.id === id);
+        if (f?.chapterId) loadChapter(f.chapterId);
+        switchMode('write');
+        openFsCard(id);
+      } else {
+        openCodexCard(id);
+      }
+    }
+
+    function openBoardNodeModal(type, id = null, e = null) {
+      if (e) e.stopPropagation();
+      ui.editingBoardNode = { type, id };
+      const tm = BOARD_TYPE_META[type];
+      document.getElementById('bn-modal-title').textContent = id ? `编辑${tm.label}` : `新增${tm.label}节点`;
+      let name = '', meta = '', desc = '';
+      if (id) {
+        if (type === 'character') { const x = data.characters.find(i => i.id === id); name = x.name; meta = x.role || ''; desc = x.desc; }
+        if (type === 'location') { const x = data.locations.find(i => i.id === id); name = x.name; meta = '世界坐标'; desc = x.desc; }
+        if (type === 'lore') { const x = data.lores.find(i => i.id === id); name = x.name; meta = x.tag || ''; desc = x.desc; }
+        if (type === 'foreshadow') { const x = data.foreshadowings.find(i => i.id === id); name = x.quote; meta = FS_META[x.status].label; desc = x.quote; }
+      }
+      document.getElementById('bn-name').value = name;
+      document.getElementById('bn-meta').value = meta;
+      document.getElementById('bn-desc').value = desc;
+      openModal('board-node-modal');
+    }
+
+    function saveBoardNodeModal() {
+      const { type, id } = ui.editingBoardNode || {};
+      const name = document.getElementById('bn-name').value.trim();
+      const meta = document.getElementById('bn-meta').value.trim();
+      const desc = document.getElementById('bn-desc').value.trim();
+      if (!name) return showToast('请输入名称或内容');
+
+      if (id) {
+        if (type === 'character') { const x = data.characters.find(i => i.id === id); x.name = name; x.role = meta || '角色'; x.desc = desc; }
+        if (type === 'location') { const x = data.locations.find(i => i.id === id); x.name = name; x.desc = desc; }
+        if (type === 'lore') { const x = data.lores.find(i => i.id === id); x.name = name; x.tag = meta || '设定'; x.desc = desc; }
+        if (type === 'foreshadow') { const x = data.foreshadowings.find(i => i.id === id); x.quote = desc || name; }
+      } else {
+        const nid = type.slice(0, 4) + '_' + Date.now();
+        if (type === 'character') data.characters.push({ id: nid, name, role: meta || '新角色', desc: desc || '暂无描述' });
+        if (type === 'location') data.locations.push({ id: nid, name, x: 600, y: 360, desc: desc || '暂无描述' });
+        if (type === 'lore') data.lores.push({ id: nid, name, tag: meta || '世界观', desc: desc || '暂无描述' });
+        if (type === 'foreshadow') data.foreshadowings.unshift({ id: nid, quote: desc || name, chapterId: data.currentChapterId, locationId: data.locations[0]?.id || 'loc1', status: 'unresolved' });
+        ensureBoardPos(nid, type);
+      }
+      closeModal('board-node-modal');
+      renderBoard();
+      renderCodex();
+      renderForeshadowings();
+      scheduleSave();
+      showToast('节点已保存并全局同步');
+    }
+
+    function deleteBoardNode(type, id, e) {
+      if (e) e.stopPropagation();
+      if (type === 'character') data.characters = data.characters.filter(x => x.id !== id);
+      if (type === 'location') data.locations = data.locations.filter(x => x.id !== id);
+      if (type === 'lore') data.lores = data.lores.filter(x => x.id !== id);
+      if (type === 'foreshadow') data.foreshadowings = data.foreshadowings.filter(x => x.id !== id);
+      data.boardEdges = (data.boardEdges || []).filter(edge => edge.from !== id && edge.to !== id);
+      delete data.boardPositions[id];
+      if (ui.boardFocusId === id) ui.boardFocusId = null;
+      renderBoard();
+      renderCodex();
+      renderForeshadowings();
+      scheduleSave();
+      showToast('已删除节点及其关联');
+    }
+
+    /* ==========================================================================
+       世界地图画板态（SVG + Story Scrubber + 触控平移缩放）
+       ========================================================================== */
+    function renderMap() {
+      const idx = Math.min(ui.mapChapterIndex, data.chapters.length - 1);
+      const ch = data.chapters[idx];
+      const curLoc = data.locations.find(l => l.id === ch.locationId);
+
+      document.getElementById('map-card-time').textContent = ch.time || '';
+      document.getElementById('map-card-loc').textContent = curLoc ? `当前位置 · ${curLoc.name}` : '';
+      document.getElementById('map-card-title').textContent = ch.title;
+      document.getElementById('map-card-summary').textContent = ch.summary;
+
+      const slider = document.getElementById('map-scrubber');
+      slider.max = Math.max(0, data.chapters.length - 1);
+      slider.value = idx;
+
+      document.getElementById('map-ticks').innerHTML = data.chapters.map((c, i) => `
+        <button onclick="setMapChapterIndex(${i})" style="font-weight:${i===idx?600:400};color:${i===idx?'var(--text-primary)':'var(--text-muted)'};">第${i+1}章</button>
+      `).join('');
+
+      // 路线绘制（已走过带流动动效，未来虚线）
+      document.getElementById('map-routes-layer').innerHTML = data.routes.map(r => {
+        const a = data.locations.find(l => l.id === r.from);
+        const b = data.locations.find(l => l.id === r.to);
+        if (!a || !b) return '';
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 36;
+        const done = idx >= r.chapterIndex;
+        return `
+          <g>
+            <path d="M ${a.x},${a.y} Q ${mx},${my} ${b.x},${b.y}" fill="none"
+              stroke="${done ? 'var(--map-ink)' : 'var(--map-route-future)'}"
+              stroke-width="${done ? '2.5' : '1.6'}"
+              stroke-dasharray="${done ? 'none' : '5 5'}"
+              opacity="${done ? '0.88' : '0.6'}" stroke-linecap="round"/>
+            ${done ? `<path d="M ${a.x},${a.y} Q ${mx},${my} ${b.x},${b.y}" fill="none" stroke="var(--bg-surface)" stroke-width="1.2" opacity="0.65" class="route-traveled-flow"/>` : ''}
+            <text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="11" class="serif" fill="${done ? 'var(--text-secondary)' : 'var(--text-muted)'}">${r.label}</text>
+          </g>
+        `;
+      }).join('');
+
+      // 未回收伏笔地点集合
+      const visIds = data.chapters.slice(0, idx + 1).map(c => c.id);
+      const activeFsLocs = new Set(data.foreshadowings.filter(f => f.status !== 'resolved' && visIds.includes(f.chapterId)).map(f => f.locationId));
+
+      document.getElementById('map-pins-layer').innerHTML = data.locations.map(loc => {
+        const isCur = ch.locationId === loc.id;
+        const hasFs = activeFsLocs.has(loc.id);
+        return `
+          <g style="cursor:pointer;" onclick="openPinPopover('${loc.id}', event)" transform="translate(${loc.x}, ${loc.y})">
+            ${isCur ? `<circle cx="0" cy="0" r="14" fill="var(--color-loc)" opacity="0.3" class="map-pulse-ring"/><circle cx="0" cy="0" r="10" fill="none" stroke="var(--color-loc)" stroke-width="1.5"/>` : ''}
+            ${hasFs ? `<circle cx="10" cy="-10" r="5" fill="var(--color-fs)" class="fs-map-glow"/><circle cx="10" cy="-10" r="2" fill="#FFF"/>` : ''}
+            <circle cx="0" cy="0" r="${isCur ? '6.5' : '5'}" fill="${isCur ? 'var(--color-loc)' : 'var(--bg-surface)'}" stroke="${isCur ? 'var(--bg-surface)' : 'var(--map-ink)'}" stroke-width="2"/>
+            <text x="0" y="21" text-anchor="middle" font-size="${isCur ? '13' : '12'}" font-weight="${isCur ? '600' : '500'}" fill="var(--text-primary)" class="serif">${loc.name}</text>
+          </g>
+        `;
+      }).join('');
+
+      applyMapTransform();
+    }
+
+    function setMapChapterIndex(i) { ui.mapChapterIndex = i; renderMap(); }
+    function returnToWriteFromMap() {
+      const ch = data.chapters[ui.mapChapterIndex];
+      if (ch) loadChapter(ch.id);
+      switchMode('write');
+    }
+
+    function toggleMapAutoPlay() {
+      if (ui.autoPlayTimer) return stopMapAutoPlay();
+      document.getElementById('map-icon-play').style.display = 'none';
+      document.getElementById('map-icon-pause').style.display = 'block';
+      ui.autoPlayTimer = setInterval(() => {
+        ui.mapChapterIndex = (ui.mapChapterIndex + 1) % data.chapters.length;
+        renderMap();
+      }, 1900);
+    }
+
+    function stopMapAutoPlay() {
+      clearInterval(ui.autoPlayTimer);
+      ui.autoPlayTimer = null;
+      document.getElementById('map-icon-play').style.display = 'block';
+      document.getElementById('map-icon-pause').style.display = 'none';
+    }
+
+    function applyMapTransform() {
+      const { x, y, scale } = ui.mapTransform;
+      document.getElementById('map-viewport').setAttribute('transform', `translate(${x}, ${y}) scale(${scale})`);
+    }
+    function zoomMap(factor) {
+      ui.mapTransform.scale = Math.min(2.5, Math.max(0.65, ui.mapTransform.scale * factor));
+      applyMapTransform();
+    }
+    function resetMapView() { ui.mapTransform = { x: 0, y: 0, scale: 1 }; applyMapTransform(); }
+
+    function setupMapInteractions() {
+      const svg = document.getElementById('world-map-svg');
+      let dragging = false, moved = false, sx = 0, sy = 0;
+
+      const startDrag = (cx, cy) => { dragging = true; moved = false; sx = cx - ui.mapTransform.x; sy = cy - ui.mapTransform.y; };
+      const moveDrag = (cx, cy) => { if (!dragging) return; moved = true; ui.mapTransform.x = cx - sx; ui.mapTransform.y = cy - sy; applyMapTransform(); };
+      const endDrag = () => { dragging = false; };
+
+      svg.addEventListener('mousedown', e => { if (!e.target.closest('g[onclick]')) startDrag(e.clientX, e.clientY); });
+      window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+      window.addEventListener('mouseup', endDrag);
+      svg.addEventListener('wheel', e => { e.preventDefault(); zoomMap(e.deltaY < 0 ? 1.1 : 0.91); }, { passive: false });
+
+      // 移动端单指平移
+      svg.addEventListener('touchstart', e => { if (e.touches.length === 1 && !e.target.closest('g[onclick]')) startDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+      svg.addEventListener('touchmove', e => { if (e.touches.length === 1 && dragging) { e.preventDefault(); moveDrag(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+      svg.addEventListener('touchend', endDrag);
+
+      svg.addEventListener('click', e => {
+        if (!ui.pinMode || moved) return;
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX; pt.y = e.clientY;
+        const p = pt.matrixTransform(document.getElementById('map-viewport').getScreenCTM().inverse());
+        ui.pendingPin = { x: Math.round(p.x), y: Math.round(p.y) };
+        document.getElementById('pin-bind-chapter').innerHTML =
+          `<option value="">暂不绑定章节</option>` +
+          data.chapters.map(c => `<option value="${c.id}">绑定至：${c.title}</option>`).join('');
+        openModal('pin-modal');
+      });
+    }
+
+    function togglePinMode() {
+      ui.pinMode = !ui.pinMode;
+      const btn = document.getElementById('btn-pin-mode');
+      btn.style.borderColor = ui.pinMode ? 'var(--color-loc)' : 'var(--border-subtle)';
+      btn.style.color = ui.pinMode ? 'var(--color-loc)' : 'var(--text-secondary)';
+      document.getElementById('world-map-svg').classList.toggle('pin-mode', ui.pinMode);
+      if (ui.pinMode) showToast('点击地图任意位置放置自定义图钉');
+    }
+
+    function confirmAddPin() {
+      const name = document.getElementById('pin-name-input').value.trim();
+      const desc = document.getElementById('pin-desc-input').value.trim();
+      const bindCh = document.getElementById('pin-bind-chapter').value;
+      if (!name || !ui.pendingPin) return showToast('请输入地点名称');
+      const locId = 'loc_' + Date.now();
+      data.locations.push({ id: locId, name, x: ui.pendingPin.x, y: ui.pendingPin.y, desc: desc || '自定义世界坐标。' });
+      if (bindCh) {
+        const ch = data.chapters.find(c => c.id === bindCh);
+        if (ch) ch.locationId = locId;
+      }
+      document.getElementById('pin-name-input').value = '';
+      document.getElementById('pin-desc-input').value = '';
+      closeModal('pin-modal');
+      togglePinMode();
+      renderMap();
+      renderCodex();
+      scheduleSave();
+      showToast(`已在地图放置「${name}」`);
+    }
+
+    function openPinPopover(locId, e) {
+      if (e) e.stopPropagation();
+      const loc = data.locations.find(l => l.id === locId);
+      if (!loc) return;
+      document.getElementById('pop-loc-name').textContent = loc.name;
+      document.getElementById('pop-loc-desc').textContent = loc.desc;
+      const chs = data.chapters.filter(c => c.locationId === locId);
+      document.getElementById('pop-loc-chapters').innerHTML = chs.length
+        ? chs.map(c => `<button class="pill-btn" style="height:24px;font-size:11px;" onclick="loadChapter('${c.id}'); switchMode('write');">${c.title}</button>`).join('')
+        : `<span style="font-size:11.5px;color:var(--text-muted);">暂无关联章节</span>`;
+      const fss = data.foreshadowings.filter(f => f.locationId === locId);
+      document.getElementById('pop-loc-fs').innerHTML = fss.length
+        ? fss.map(f => `<div style="font-size:11.5px;color:${FS_META[f.status].color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✦ ${f.quote}</div>`).join('')
+        : `<span style="font-size:11.5px;color:var(--text-muted);">暂无相关伏笔</span>`;
+      document.getElementById('pin-popover').classList.add('show');
+    }
+    function closePinPopover() { document.getElementById('pin-popover').classList.remove('show'); }
+
+    /* ==========================================================================
+       多重格式导出与数据备份还原
+       ========================================================================== */
+    function stripHtmlToParagraphs(html) {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      const ps = Array.from(div.querySelectorAll('p')).map(p => p.textContent.trim()).filter(Boolean);
+      return ps.length ? ps : [(div.textContent || '').trim()];
+    }
+
+    function triggerDownload(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportMarkdown() {
+      const incOut = document.getElementById('exp-inc-outline').checked;
+      const incFs = document.getElementById('exp-inc-fs').checked;
+      let md = `# 潮汐与灰烬\n\n> 由 墨屿 InkIsle v2.0 导出\n\n`;
+      data.chapters.forEach(ch => {
+        md += `## ${ch.title}\n\n`;
+        if (incOut) md += `> **微纲**：${ch.summary}\n\n`;
+        stripHtmlToParagraphs(ch.content).forEach(p => { md += `${p}\n\n`; });
+      });
+      if (incFs) {
+        md += `---\n\n## 伏笔追踪附录\n\n`;
+        data.foreshadowings.forEach(f => {
+          md += `- **[${FS_META[f.status].label}]** ${f.quote}\n`;
+        });
+      }
+      triggerDownload('潮汐与灰烬.md', md, 'text/markdown;charset=utf-8');
+      showToast('已导出 Markdown (.md)');
+    }
+
+    function exportTxt() {
+      let txt = `《潮汐与灰烬》\n\n`;
+      data.chapters.forEach(ch => {
+        txt += `${ch.title}\n\n`;
+        stripHtmlToParagraphs(ch.content).forEach(p => { txt += `　　${p}\n\n`; });
+        txt += `\n`;
+      });
+      triggerDownload('潮汐与灰烬.txt', txt, 'text/plain;charset=utf-8');
+      showToast('已导出纯文本 (.txt)');
+    }
+
+    function exportHtml() {
+      const bodyHtml = data.chapters.map(ch => `
+        <section style="margin-bottom:48px;">
+          <h2 style="font-size:20px;border-bottom:1px solid #E5DDD0;padding-bottom:8px;">${ch.title}</h2>
+          ${stripHtmlToParagraphs(ch.content).map(p => `<p style="text-indent:2em;line-height:2;margin:0 0 1.2em;">${p}</p>`).join('')}
+        </section>
+      `).join('');
+      const doc = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>潮汐与灰烬</title></head><body style="max-width:720px;margin:48px auto;padding:0 24px;background:#FAF7F2;color:#2D2A27;font-family:'Noto Serif SC','Songti SC',Georgia,serif;"><h1 style="text-align:center;margin-bottom:40px;">《潮汐与灰烬》</h1>${bodyHtml}</body></html>`;
+      triggerDownload('潮汐与灰烬.html', doc, 'text/html;charset=utf-8');
+      showToast('已导出独立文艺网页 (.html)');
+    }
+
+    function exportPrintPdf() {
+      const printEl = document.getElementById('print-area');
+      printEl.innerHTML = `
+        <h1>《潮汐与灰烬》</h1>
+        <div class="print-subtitle">墨屿 InkIsle v2.0 排版输出 · 共 ${data.chapters.length} 章</div>
+        ${data.chapters.map(ch => `
+          <div class="print-chapter">
+            <h2>${ch.title}</h2>
+            ${stripHtmlToParagraphs(ch.content).map(p => `<p>${p}</p>`).join('')}
+          </div>
+        `).join('')}
+      `;
+      closeModal('export-modal');
+      setTimeout(() => window.print(), 180);
+    }
+
+    function exportJsonBackup() {
+      triggerDownload(`墨屿工程备份_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(data, null, 2), 'application/json');
+      showToast('已导出完整工程备份 (.json)');
+    }
+
+    function importJsonBackup(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.chapters) throw new Error();
+          data = parsed;
+          setTheme(data.theme || 'paper', false);
+          loadChapter(data.currentChapterId || data.chapters[0].id);
+          renderForeshadowings();
+          renderCodex();
+          scheduleSave();
+          closeModal('export-modal');
+          showToast('备份已成功还原');
+        } catch {
+          showToast('备份文件格式无效');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem(STORAGE_KEY);
+      data = getDefaultData();
+      setTheme('paper', false);
+      loadChapter(data.chapters[0].id);
+      renderForeshadowings();
+      renderCodex();
+      scheduleSave();
+      closeModal('export-modal');
+      showToast('已重置为默认示例小说');
+    }
+
+    /* ==========================================================================
+       局域网多端同步中心 (BroadcastChannel + WebRTC DataChannel + 模拟演示)
+       ========================================================================== */
+    let syncChannel = null;
+    let rtcPeer = null, rtcDataChan = null;
+
+    function addSyncLog(msg) {
+      const box = document.getElementById('sync-log');
+      if (!box) return;
+      const t = new Date().toTimeString().slice(0, 8);
+      const row = document.createElement('div');
+      row.textContent = `[${t}] ${msg}`;
+      box.prepend(row);
+    }
+
+    function initLanSyncChannel() {
+      if ('BroadcastChannel' in window) {
+        syncChannel = new BroadcastChannel('inkisle_lan_sync_v2');
+        syncChannel.onmessage = e => {
+          const msg = e.data;
+          if (!msg || msg.sender === DEVICE_ID) return;
+          if (msg.type === 'hello') {
+            ui.onlinePeers.add(msg.sender);
+            updatePeersUI();
+            syncChannel.postMessage({ type: 'ack', sender: DEVICE_ID });
+          } else if (msg.type === 'ack') {
+            ui.onlinePeers.add(msg.sender);
+            updatePeersUI();
+          } else if (msg.type === 'state_sync' && msg.payload.updatedAt > (data.updatedAt || 0)) {
+            applyRemoteState(msg.payload, '同源窗口');
+          }
+        };
+        syncChannel.postMessage({ type: 'hello', sender: DEVICE_ID });
+      }
+      window.addEventListener('storage', e => {
+        if (e.key === STORAGE_KEY && e.newValue) {
+          try {
+            const incoming = JSON.parse(e.newValue);
+            if (incoming.updatedAt > (data.updatedAt || 0)) applyRemoteState(incoming, '本地存储事件');
+          } catch {}
+        }
+      });
+      addSyncLog(`本机节点 (${DEVICE_ID}) 已加入局域网同步通道`);
+    }
+
+    function updatePeersUI() {
+      const el = document.getElementById('sync-peers-text');
+      if (el) el.textContent = `当前在线窗口：${ui.onlinePeers.size} 台（已建立毫秒级双向同步）`;
+    }
+
+    function broadcastState() {
+      if (syncChannel) syncChannel.postMessage({ type: 'state_sync', sender: DEVICE_ID, payload: data });
+      if (rtcDataChan && rtcDataChan.readyState === 'open') {
+        try { rtcDataChan.send(JSON.stringify({ type: 'state_sync', payload: data })); } catch {}
+      }
+    }
+
+    function applyRemoteState(incoming, source) {
+      data = incoming;
+      setTheme(data.theme || 'paper', false);
+      loadChapter(data.currentChapterId || data.chapters[0].id);
+      renderForeshadowings();
+      renderCodex();
+      if (ui.mode === 'outline') renderOutline();
+      if (ui.mode === 'map') renderMap();
+      if (ui.mode === 'board') renderBoard();
+      addSyncLog(`收到来自「${source}」的增量更新并自动合并`);
+      showToast(`已从 ${source} 同步最新文稿`);
+    }
+
+    function simulateLanSync() {
+      addSyncLog('正在扫描局域网 192.168.1.x 下的 InkIsle 设备...');
+      setTimeout(() => addSyncLog('发现设备：iPad Pro (192.168.1.24) · 延迟 4ms'), 600);
+      setTimeout(() => addSyncLog('正在比对 CRDT 版本向量 · 无内容冲突'), 1200);
+      setTimeout(() => {
+        addSyncLog('✓ 已完成增量同步（4 章节 / 4 伏笔 / 地图坐标）');
+        showToast('✓ 已与局域网设备完成增量同步');
+      }, 1800);
+    }
+
+    async function createRtcOffer() {
+      try {
+        rtcPeer = new RTCPeerConnection({ iceServers: [] });
+        rtcDataChan = rtcPeer.createDataChannel('inkisle');
+        bindRtcChannel(rtcDataChan);
+        const offer = await rtcPeer.createOffer();
+        await rtcPeer.setLocalDescription(offer);
+        document.getElementById('rtc-sdp-box').value = JSON.stringify(rtcPeer.localDescription);
+        document.getElementById('rtc-status').textContent = '等待对方加入...';
+        addSyncLog('已生成 WebRTC 配对连接码，请复制发送给另一台局域网设备');
+        showToast('已生成连接码，请复制给另一端');
+      } catch {
+        showToast('当前环境暂不支持 WebRTC');
+      }
+    }
+
+    async function acceptRtcOffer() {
+      try {
+        const raw = document.getElementById('rtc-sdp-box').value.trim();
+        if (!raw) return showToast('请先粘贴对方的连接码');
+        rtcPeer = new RTCPeerConnection({ iceServers: [] });
+        rtcPeer.ondatachannel = e => bindRtcChannel(e.channel);
+        await rtcPeer.setRemoteDescription(JSON.parse(raw));
+        const answer = await rtcPeer.createAnswer();
+        await rtcPeer.setLocalDescription(answer);
+        document.getElementById('rtc-sdp-box').value = JSON.stringify(rtcPeer.localDescription);
+        document.getElementById('rtc-status').textContent = '已生成应答码';
+        addSyncLog('已生成应答码，请复制回传给发起端完成握手');
+        showToast('已生成应答码，请回传给发起端');
+      } catch {
+        showToast('连接码格式不正确');
+      }
+    }
+
+    async function completeRtcAnswer() {
+      try {
+        const raw = document.getElementById('rtc-sdp-box').value.trim();
+        if (!rtcPeer || !raw) return showToast('请先发起配对并粘贴对方应答码');
+        await rtcPeer.setRemoteDescription(JSON.parse(raw));
+        document.getElementById('rtc-status').textContent = 'P2P 已连接';
+        addSyncLog('✓ WebRTC 局域网 P2P 直连握手成功');
+        showToast('✓ 局域网 P2P 直连成功');
+      } catch {
+        showToast('握手失败，请检查应答码');
+      }
+    }
+
+    function bindRtcChannel(ch) {
+      rtcDataChan = ch;
+      ch.onopen = () => {
+        document.getElementById('rtc-status').textContent = 'P2P 已连接';
+        broadcastState();
+      };
+      ch.onmessage = e => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'state_sync') applyRemoteState(msg.payload, 'WebRTC P2P 设备');
+        } catch {}
+      };
+    }
+
+    function copyRtcCode() {
+      const box = document.getElementById('rtc-sdp-box');
+      if (!box.value) return showToast('连接码为空');
+      box.select();
+      document.execCommand('copy');
+      showToast('已复制连接码到剪贴板');
+    }
+
+    /* ==========================================================================
+       通用弹窗、Toast 与快捷键
+       ========================================================================== */
+    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2300);
+    }
+
+    function setupKeyboardShortcuts() {
+      document.addEventListener('keydown', e => {
+        if ((e.metaKey || e.ctrlKey) && e.key === '1') { e.preventDefault(); switchMode('write'); }
+        if ((e.metaKey || e.ctrlKey) && e.key === '2') { e.preventDefault(); switchMode('outline'); }
+        if ((e.metaKey || e.ctrlKey) && e.key === '3') { e.preventDefault(); switchMode('map'); }
+        if ((e.metaKey || e.ctrlKey) && e.key === '4') { e.preventDefault(); switchMode('board'); }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); scheduleSave(); showToast('已手动保存至本地'); }
+        if (e.key === 'Escape') {
+          if (ui.focusMode) toggleFocusMode();
+          document.querySelectorAll('.modal-overlay.show').forEach(m => m.classList.remove('show'));
+        }
+      });
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+# Dependencies & Frontend build
+node_modules/
+dist/
+.pnpm-store/
+
+# Rust & Tauri build outputs
+src-tauri/target/
+src-tauri/gen/schemas/
+release/
+
+# Android build outputs, Gradle cache & signing secrets
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/.kotlin/
+src-tauri/gen/android/.tauri/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/app/src/main/assets/
+src-tauri/gen/android/buildSrc/.gradle/
+src-tauri/gen/android/buildSrc/.kotlin/
+src-tauri/gen/android/buildSrc/build/
+src-tauri/gen/android/release-signing/
+src-tauri/gen/android/local.properties
+
+# Secrets & Keys
+*.key
+*.pem
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+启动墨屿预览.bat

@@ -1,0 +1,122 @@
+import { openUrl } from '@tauri-apps/plugin-opener';
+import pkg from '../../package.json';
+
+export const APP_NAME = '墨屿 InkIsle';
+export const APP_TAGLINE = '极简沉浸 · 跨端本地优先小说写作与世界观工作台';
+export const APP_FALLBACK_VERSION: string = pkg.version;
+
+export const GITHUB_OWNER = 'happy-fool';
+export const GITHUB_REPO = 'inkisle';
+export const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
+export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
+export const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
+export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  highlights: string[];
+}
+
+export const CHANGELOG_ENTRIES: ReadonlyArray<ChangelogEntry> = [
+  {
+    version: '0.7.0',
+    date: '2026-12-22',
+    title: '自动更新、关于页与白板/大纲体验全面打磨',
+    highlights: [
+      '接入 GitHub Releases 自动更新检查与桌面端签名一键下载重启更新，安卓端支持直链获取最新 APK。',
+      '新增「关于墨屿」页面，集中展示当前版本、更新介绍、更新检测与 GitHub 仓库快捷入口。',
+      '彻底修复关系白板卡片拖拽时的闪烁与回弹问题，保持 60~120Hz 顺滑跟手。',
+      '层级大纲卡片统一升级为墨屿纸张索引卡，去除生硬输入框边框并补齐阶段胶囊与进度条。',
+    ],
+  },
+  {
+    version: '0.6.13',
+    date: '2026-12-17',
+    title: '多白板独立连线、双链双侧显示与阶段演变时间线',
+    highlights: [
+      '专题设定白板新增「本板独立连线」开关与一键「复制白板」，多阶段人物关系图互不污染设定集双链。',
+      '设定双链胶囊升级为「起点主体 ── 关系箭头 → 终点主体」完整双侧显示，方向清晰直观。',
+      '设定档案新增极简可折叠「阶段演变时间线」，支持按剧情阶段记录人物/地点状态变化。',
+      '设定、右侧抽屉与白板卡片内联编辑全面支持 Ctrl+S 快捷保存。',
+    ],
+  },
+  {
+    version: '0.6.10',
+    date: '2026-12-17',
+    title: '灵感白板空间悬浮工具栏、触控笔优化与安卓触控适配',
+    highlights: [
+      '参考 Excalidraw / Freeform 重构灵感白板顶部单行分组工具坞、按需样式子栏与左下角智能全览视角胶囊。',
+      '新增平板触控笔优化（自动识别手写笔防掌压误触、手指平移缩放、240Hz 压感采样、笔尾橡皮）与双白板视角位置记忆。',
+      '新增 Gruvbox 浅色/深色主题、独立扫码弹窗与局域网同步自动推送开关。',
+    ],
+  },
+  {
+    version: '0.6.6',
+    date: '2026-12-16',
+    title: '极简专注小窗与 LocalSend 级跨端局域网同步',
+    highlights: [
+      '新增 Ctrl+Shift+M 极简置顶小窗专注写作模式，支持小窗切章、实时增量字数与三档窗口预设。',
+      '升级四通道局域网发现（UDP 组播 + 定向广播 + /24 并行探测 + mDNS）与同步内容对比确认，打通 Windows 与安卓平板双向同步。',
+    ],
+  },
+];
+
+export function isTauriRuntime(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
+  );
+}
+
+export function isAndroidRuntime(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
+export function getRuntimePlatformLabel(): string {
+  if (!isTauriRuntime()) return 'Web 预览';
+  if (isAndroidRuntime()) return 'Android 移动端';
+  if (typeof navigator !== 'undefined') {
+    const ua = navigator.userAgent;
+    if (/Windows/i.test(ua)) return 'Windows 桌面端';
+    if (/Macintosh|Mac OS/i.test(ua)) return 'macOS 桌面端';
+    if (/Linux/i.test(ua)) return 'Linux 桌面端';
+  }
+  return '桌面客户端';
+}
+
+export function compareSemver(a: string, b: string): number {
+  const clean = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]!
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = clean(a);
+  const pb = clean(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    try {
+      await openUrl(url);
+      return;
+    } catch {
+      // 回退至浏览器打开
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
