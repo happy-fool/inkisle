@@ -13,6 +13,7 @@ import {
   Layers,
   Lightbulb,
   ListChecks,
+  Network,
   Pencil,
   Plus,
   Tag,
@@ -1359,6 +1360,7 @@ export function CodexSidebarPanel() {
             { id: 'split', label: '分栏精编', icon: Columns2 },
             { id: 'organizer', label: '阶段整理台', icon: FolderKanban },
             { id: 'tierlist', label: '梯队排行榜', icon: Trophy },
+            { id: 'graph', label: '谱系图谱', icon: Network },
           ] as const
         ).map((item) => {
           const Icon = item.icon;

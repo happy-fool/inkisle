@@ -133,6 +133,10 @@ export interface InspirationShape {
   label?: string;
 }
 
+export type ArrowRoutingMode = 'straight' | 'curved' | 'elbow';
+
+export type MindMapLayoutDir = 'right' | 'both' | 'down';
+
 export interface InspirationArrow {
   id: string;
   x1: number;
@@ -144,7 +148,28 @@ export interface InspirationArrow {
   strokeWidth?: number;
   dashed: boolean;
   arrowMode: EdgeArrowMode;
+  /** 箭头形态：直线 / 曲线 / 折线 */
+  routing?: ArrowRoutingMode;
+  /** 曲线弧度或折线拐点相对中点的偏移 */
+  curveOffset?: { dx: number; dy: number };
+  /** 箭头头部尺寸（像素，独立于线条粗细调节） */
+  headSize?: number;
   label?: string;
+}
+
+export interface InspirationMindMapNode {
+  id: string;
+  rootId: string;
+  parentId: string | null;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  collapsed?: boolean;
+  colorToken: InspirationColorToken;
+  customColor?: string;
+  layoutDir?: MindMapLayoutDir;
 }
 
 export interface InspirationText {
@@ -183,6 +208,7 @@ export interface InspirationBoardData {
   cards: InspirationCard[];
   links: InspirationCardLink[];
   groups?: InspirationGroupFrame[];
+  mindMaps?: InspirationMindMapNode[];
   strokes: InspirationStroke[];
   shapes: InspirationShape[];
   arrows: InspirationArrow[];
@@ -194,6 +220,7 @@ export const EMPTY_INSPIRATION_BOARD: InspirationBoardData = {
   cards: [],
   links: [],
   groups: [],
+  mindMaps: [],
   strokes: [],
   shapes: [],
   arrows: [],
@@ -252,12 +279,17 @@ function ensureBoardData(
     map[scopeKey] = {
       cards: [],
       links: [],
+      groups: [],
+      mindMaps: [],
       strokes: [],
       shapes: [],
       arrows: [],
       texts: [],
       stamps: [],
     };
+  }
+  if (!map[scopeKey]!.mindMaps) {
+    map[scopeKey]!.mindMaps = [];
   }
   return map[scopeKey]!;
 }
@@ -359,6 +391,25 @@ interface InspirationBoardState {
     patch: Partial<Omit<InspirationGroupFrame, 'id'>>,
   ) => void;
   deleteGroup: (scopeKey: string, groupId: string) => void;
+  addMindMapNodes: (scopeKey: string, nodes: InspirationMindMapNode[]) => void;
+  updateMindMapNode: (
+    scopeKey: string,
+    nodeId: string,
+    patch: Partial<Omit<InspirationMindMapNode, 'id' | 'rootId'>>,
+  ) => void;
+  replaceMindMapTree: (
+    scopeKey: string,
+    rootId: string,
+    nextTreeNodes: InspirationMindMapNode[],
+  ) => void;
+  deleteMindMapBranch: (scopeKey: string, nodeId: string) => void;
+  moveMindMapSubtree: (
+    scopeKey: string,
+    nodeId: string,
+    dx: number,
+    dy: number,
+    includeDescendants?: boolean,
+  ) => void;
   batchTranslate: (scopeKey: string, payload: BatchTranslatePayload) => void;
 
   clearDrawings: (scopeKey: string) => void;
@@ -620,6 +671,94 @@ export const useInspirationBoardStore = create<InspirationBoardState>()(
         }
       });
       writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    addMindMapNodes: (scopeKey, nodes) => {
+      if (nodes.length === 0) return;
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        board.mindMaps!.push(...nodes);
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    updateMindMapNode: (scopeKey, nodeId, patch) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const target = board.mindMaps!.find((m) => m.id === nodeId);
+        if (target) Object.assign(target, patch);
+      });
+      scheduleInspirationPersist(get().byScopeKey);
+    },
+
+    replaceMindMapTree: (scopeKey, rootId, nextTreeNodes) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const others = board.mindMaps!.filter((m) => m.rootId !== rootId);
+        board.mindMaps = [...others, ...nextTreeNodes];
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    deleteMindMapBranch: (scopeKey, nodeId) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const list = board.mindMaps!;
+        const toDelete = new Set<string>([nodeId]);
+        let added = true;
+        while (added) {
+          added = false;
+          for (const item of list) {
+            if (
+              item.parentId &&
+              toDelete.has(item.parentId) &&
+              !toDelete.has(item.id)
+            ) {
+              toDelete.add(item.id);
+              added = true;
+            }
+          }
+        }
+        board.mindMaps = list.filter((m) => !toDelete.has(m.id));
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    moveMindMapSubtree: (
+      scopeKey,
+      nodeId,
+      dx,
+      dy,
+      includeDescendants = true,
+    ) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const list = board.mindMaps!;
+        const targets = new Set<string>([nodeId]);
+        if (includeDescendants) {
+          let added = true;
+          while (added) {
+            added = false;
+            for (const item of list) {
+              if (
+                item.parentId &&
+                targets.has(item.parentId) &&
+                !targets.has(item.id)
+              ) {
+                targets.add(item.id);
+                added = true;
+              }
+            }
+          }
+        }
+        for (const item of list) {
+          if (targets.has(item.id)) {
+            item.x = Math.round(item.x + dx);
+            item.y = Math.round(item.y + dy);
+          }
+        }
+      });
+      scheduleInspirationPersist(get().byScopeKey);
     },
 
     batchTranslate: (scopeKey, payload) => {

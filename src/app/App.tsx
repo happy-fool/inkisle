@@ -95,6 +95,11 @@ const AboutModal = lazy(() =>
     default: m.AboutModal,
   })),
 );
+const SettingsModal = lazy(() =>
+  import('@/app/SettingsModal').then((m) => ({
+    default: m.SettingsModal,
+  })),
+);
 
 function ViewLoadingFallback() {
   return (
@@ -141,6 +146,10 @@ export function App() {
   const setAiModalOpen = useUiStore((state) => state.setAiModalOpen);
   const aboutModalOpen = useUiStore((state) => state.aboutModalOpen);
   const setAboutModalOpen = useUiStore((state) => state.setAboutModalOpen);
+  const settingsModalOpen = useUiStore((state) => state.settingsModalOpen);
+  const setSettingsModalOpen = useUiStore(
+    (state) => state.setSettingsModalOpen,
+  );
   const showToast = useUiStore((state) => state.showToast);
 
   const initSyncEngine = useSyncStore((state) => state.initSyncEngine);
@@ -331,6 +340,10 @@ export function App() {
           setAiModalOpen(false);
           return;
         }
+        if (ui.settingsModalOpen) {
+          setSettingsModalOpen(false);
+          return;
+        }
         if (ui.aboutModalOpen) {
           setAboutModalOpen(false);
           return;
@@ -392,6 +405,9 @@ export function App() {
       } else if (key === '5') {
         event.preventDefault();
         setActiveMode('map');
+      } else if (key === ',') {
+        event.preventDefault();
+        setSettingsModalOpen(true, 'toolbar');
       } else if (key === 's') {
         event.preventDefault();
         void handleManualSave();
@@ -425,6 +441,7 @@ export function App() {
     setTrashModalOpen,
     setAiModalOpen,
     setAboutModalOpen,
+    setSettingsModalOpen,
     showToast,
     toggleFocusMode,
   ]);
@@ -657,6 +674,14 @@ export function App() {
                 key="AboutModal"
                 open={aboutModalOpen}
                 onClose={() => setAboutModalOpen(false)}
+              />
+            ) : null}
+            {settingsModalOpen ? (
+              <SettingsModal
+                key="SettingsModal"
+                open={settingsModalOpen}
+                onClose={() => setSettingsModalOpen(false)}
+                onManualSave={handleManualSave}
               />
             ) : null}
           </AnimatePresence>

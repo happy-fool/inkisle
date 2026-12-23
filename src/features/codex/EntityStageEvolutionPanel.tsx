@@ -1,11 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Flag, Pencil, Plus, Trash2, Check } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Flag,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  Trash2,
+  Check,
+} from 'lucide-react';
 import {
   makeStageItemKey,
   useBoardStageStore,
   type StageEvolutionEntry,
   type StoryStage,
 } from '@/stores/boardStageStore';
+import { DEFAULT_BOARD, useMultiBoardStore } from '@/stores/multiBoardStore';
+import { useUiStore } from '@/stores/uiStore';
 
 interface EntityStageEvolutionPanelProps {
   bookId: string;
@@ -27,13 +39,29 @@ export function EntityStageEvolutionPanel({
   const removeItemStageEvolution = useBoardStageStore(
     (s) => s.removeItemStageEvolution,
   );
+  const toggleItemStageLinkedBoard = useBoardStageStore(
+    (s) => s.toggleItemStageLinkedBoard,
+  );
+  const multiBoardByBook = useMultiBoardStore((s) => s.byBookId);
+  const jumpToWhiteboard = useUiStore((s) => s.jumpToWhiteboard);
+  const showToast = useUiStore((s) => s.showToast);
+
+  const boards = useMemo(
+    () => multiBoardByBook[bookId]?.boards ?? [DEFAULT_BOARD],
+    [multiBoardByBook, bookId],
+  );
+  const boardById = useMemo(
+    () => new Map(boards.map((b) => [b.id, b])),
+    [boards],
+  );
 
   const itemKey = makeStageItemKey('entity', entityId);
   const bookStageData = byBookId[bookId];
   const rawEvolutions = bookStageData?.itemStageEvolutions?.[itemKey];
   const rawLegacyNotes = bookStageData?.itemStageNotes?.[itemKey];
+  const stageBoardIdsMap = bookStageData?.stageBoardIds ?? {};
 
-  // 按阶段顺序整理已记录的变化节点（兼容旧版 itemStageNotes）
+  // 按阶段顺序整理已记录的变化节点（兼容旧版 itemStageNotes + 白板关联）
   const recordedStages = useMemo(() => {
     return stages
       .map((stage, idx) => {
@@ -42,16 +70,25 @@ export function EntityStageEvolutionPanel({
         const status = evo?.status?.trim() ?? '';
         const roleOverride = evo?.roleOverride?.trim() ?? '';
         const note = evo?.note?.trim() || legacyNote;
-        const hasContent = Boolean(status || roleOverride || note);
+        const linkedBoardIds = (evo?.linkedBoardIds ?? []).filter((bid) =>
+          boardById.has(bid),
+        );
+        const stageLevelBoards = (stageBoardIdsMap[stage.id] ?? []).filter(
+          (bid) => boardById.has(bid) && !linkedBoardIds.includes(bid),
+        );
+        const hasContent = Boolean(
+          status || roleOverride || note || linkedBoardIds.length > 0,
+        );
         return {
           stage,
           idx,
-          entry: { status, roleOverride, note },
+          entry: { status, roleOverride, note, linkedBoardIds },
+          stageLevelBoards,
           hasContent,
         };
       })
       .filter((row) => row.hasContent);
-  }, [stages, rawEvolutions, rawLegacyNotes]);
+  }, [stages, rawEvolutions, rawLegacyNotes, boardById, stageBoardIdsMap]);
 
   const recordedStageIdSet = useMemo(
     () => new Set(recordedStages.map((r) => r.stage.id)),
@@ -69,10 +106,15 @@ export function EntityStageEvolutionPanel({
   const [statusDraft, setStatusDraft] = useState('');
   const [roleDraft, setRoleDraft] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
+  const [boardsDraft, setBoardsDraft] = useState<string[]>([]);
+  const [boardPickerStageId, setBoardPickerStageId] = useState<string | null>(
+    null,
+  );
 
   // 切换实体时重置编辑态：有记录默认展开，无记录默认折叠保持页面清爽
   useEffect(() => {
     setEditingStageId(null);
+    setBoardPickerStageId(null);
     setExpanded(recordedStages.length > 0);
   }, [entityId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -82,6 +124,7 @@ export function EntityStageEvolutionPanel({
     setStatusDraft(existing?.status ?? '');
     setRoleDraft(existing?.roleOverride ?? '');
     setNoteDraft(existing?.note ?? '');
+    setBoardsDraft(existing?.linkedBoardIds ?? []);
   };
 
   const commitEditor = (stageId: string) => {
@@ -89,8 +132,25 @@ export function EntityStageEvolutionPanel({
       status: statusDraft,
       roleOverride: roleDraft,
       note: noteDraft,
+      linkedBoardIds: boardsDraft,
     });
     setEditingStageId(null);
+  };
+
+  const toggleDraftBoard = (boardId: string) => {
+    setBoardsDraft((prev) =>
+      prev.includes(boardId)
+        ? prev.filter((id) => id !== boardId)
+        : [...prev, boardId],
+    );
+  };
+
+  const handleJumpBoard = (boardId: string) => {
+    const board = boardById.get(boardId);
+    jumpToWhiteboard(boardId, entityId);
+    if (board) {
+      showToast(`已跳转至白板「${board.name}」`);
+    }
   };
 
   const editingStageObj = editingStageId
@@ -187,8 +247,9 @@ export function EntityStageEvolutionPanel({
               />
             ) : null}
 
-            {recordedStages.map(({ stage, idx, entry }) => {
+            {recordedStages.map(({ stage, idx, entry, stageLevelBoards }) => {
               const isEditing = editingStageId === stage.id;
+              const isPickingBoard = boardPickerStageId === stage.id;
               return (
                 <div key={stage.id} className="relative">
                   <span
@@ -299,6 +360,44 @@ export function EntityStageEvolutionPanel({
                             color: 'var(--text-primary)',
                           }}
                         />
+                        {boards.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px]"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <LayoutGrid className="h-3 w-3" />
+                              关联白板：
+                            </span>
+                            {boards.map((b) => {
+                              const picked = boardsDraft.includes(b.id);
+                              return (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() => toggleDraftBoard(b.id)}
+                                  className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
+                                  style={{
+                                    backgroundColor: picked
+                                      ? 'var(--color-lore-bg)'
+                                      : 'var(--bg-base)',
+                                    color: picked
+                                      ? 'var(--color-lore)'
+                                      : 'var(--text-secondary)',
+                                    border: `1px solid ${
+                                      picked
+                                        ? 'var(--color-lore)'
+                                        : 'var(--border-subtle)'
+                                    }`,
+                                  }}
+                                >
+                                  {picked ? '✓ ' : '+ '}
+                                  {b.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -323,7 +422,7 @@ export function EntityStageEvolutionPanel({
                         </div>
                       </div>
                     ) : (
-                      <div className="mt-1.5 flex flex-col gap-1">
+                      <div className="mt-1.5 flex flex-col gap-1.5">
                         {entry.roleOverride ? (
                           <div
                             className="text-[12px] font-medium"
@@ -339,6 +438,113 @@ export function EntityStageEvolutionPanel({
                           >
                             {entry.note}
                           </p>
+                        ) : null}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {(entry.linkedBoardIds ?? []).map((bid) => {
+                            const b = boardById.get(bid);
+                            if (!b) return null;
+                            return (
+                              <button
+                                key={bid}
+                                type="button"
+                                onClick={() => handleJumpBoard(bid)}
+                                title={`点击跳转至白板「${b.name}」并定位该实体`}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85"
+                                style={{
+                                  backgroundColor: 'var(--color-lore-bg)',
+                                  color: 'var(--color-lore)',
+                                }}
+                              >
+                                <LayoutGrid className="h-3 w-3" />
+                                <span>{b.name}</span>
+                                <ArrowUpRight className="h-3 w-3" />
+                              </button>
+                            );
+                          })}
+                          {stageLevelBoards.map((bid) => {
+                            const b = boardById.get(bid);
+                            if (!b) return null;
+                            return (
+                              <button
+                                key={`stage-b-${bid}`}
+                                type="button"
+                                onClick={() => handleJumpBoard(bid)}
+                                title={`阶段「${stage.name}」关联的白板，点击跳转`}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85"
+                                style={{
+                                  backgroundColor: 'var(--bg-subtle)',
+                                  color: 'var(--text-secondary)',
+                                  border: '1px dashed var(--border-strong)',
+                                }}
+                              >
+                                <LayoutGrid className="h-2.5 w-2.5" />
+                                <span>{b.name}</span>
+                                <ArrowUpRight className="h-2.5 w-2.5" />
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBoardPickerStageId((prev) =>
+                                prev === stage.id ? null : stage.id,
+                              )
+                            }
+                            className="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-2 py-0.5 text-[10.5px] transition-colors hover:bg-[var(--bg-subtle)]"
+                            style={{
+                              color: 'var(--text-muted)',
+                              border: '1px dashed var(--border-strong)',
+                            }}
+                          >
+                            <Plus className="h-2.5 w-2.5" />
+                            关联白板
+                          </button>
+                        </div>
+                        {isPickingBoard ? (
+                          <div
+                            className="mt-1 flex flex-wrap gap-1.5 rounded-[10px] p-2"
+                            style={{
+                              backgroundColor: 'var(--bg-base)',
+                              border: '1px solid var(--border-subtle)',
+                            }}
+                          >
+                            {boards.map((b) => {
+                              const linked = (entry.linkedBoardIds ?? []).includes(
+                                b.id,
+                              );
+                              return (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() =>
+                                    toggleItemStageLinkedBoard(
+                                      bookId,
+                                      itemKey,
+                                      stage.id,
+                                      b.id,
+                                    )
+                                  }
+                                  className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                                  style={{
+                                    backgroundColor: linked
+                                      ? 'var(--color-lore-bg)'
+                                      : 'var(--bg-surface)',
+                                    color: linked
+                                      ? 'var(--color-lore)'
+                                      : 'var(--text-secondary)',
+                                    border: `1px solid ${
+                                      linked
+                                        ? 'var(--color-lore)'
+                                        : 'var(--border-subtle)'
+                                    }`,
+                                  }}
+                                >
+                                  {linked ? '✓ ' : '+ '}
+                                  {b.name}
+                                </button>
+                              );
+                            })}
+                          </div>
                         ) : null}
                       </div>
                     )}
@@ -416,6 +622,44 @@ export function EntityStageEvolutionPanel({
                         color: 'var(--text-primary)',
                       }}
                     />
+                    {boards.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <LayoutGrid className="h-3 w-3" />
+                          关联白板：
+                        </span>
+                        {boards.map((b) => {
+                          const picked = boardsDraft.includes(b.id);
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => toggleDraftBoard(b.id)}
+                              className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
+                              style={{
+                                backgroundColor: picked
+                                  ? 'var(--color-lore-bg)'
+                                  : 'var(--bg-base)',
+                                color: picked
+                                  ? 'var(--color-lore)'
+                                  : 'var(--text-secondary)',
+                                border: `1px solid ${
+                                  picked
+                                    ? 'var(--color-lore)'
+                                    : 'var(--border-subtle)'
+                                }`,
+                              }}
+                            >
+                              {picked ? '✓ ' : '+ '}
+                              {b.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"

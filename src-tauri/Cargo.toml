@@ -1,6 +1,6 @@
 [package]
 name = "inkisle"
-version = "0.7.0"
+version = "0.7.1"
 description = "InkIsle (墨屿) — 极简沉浸跨端本地优先小说写作客户端"
 authors = ["InkIsle"]
 edition = "2021"

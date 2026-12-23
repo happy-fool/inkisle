@@ -6,9 +6,12 @@ import {
   Check,
   ChevronDown,
   Circle,
+  Copy,
   Diamond,
   Eraser,
+  FileCode2,
   FolderPlus,
+  GitBranch,
   Hand,
   Layers,
   Lightbulb,
@@ -30,8 +33,17 @@ import {
   Type,
   Unlink,
   User,
+  Wand2,
   X,
 } from 'lucide-react';
+import { MindMapImportModal } from '@/features/whiteboard/MindMapImportModal';
+import { createId } from '@/lib/device';
+import {
+  buildMindMapNodesFromMarkdown,
+  estimateMindMapNodeSize,
+  exportMindMapToMarkdown,
+  layoutMindMapNodes,
+} from '@/lib/mindMapMarkdown';
 import {
   INK_MODAL_ANIMATE,
   INK_MODAL_EXIT,
@@ -55,9 +67,12 @@ import {
   resolveInspirationColor,
   useInspirationBoardStore,
   type AnchorSide,
+  type ArrowRoutingMode,
   type InspirationCard,
   type InspirationCardLink,
   type InspirationColorToken,
+  type InspirationMindMapNode,
+  type MindMapLayoutDir,
 } from '@/stores/inspirationBoardStore';
 import { useUiStore } from '@/stores/uiStore';
 
@@ -66,6 +81,7 @@ type InspirationTool =
   | 'pan'
   | 'marquee'
   | 'card'
+  | 'mindmap'
   | 'pen'
   | 'rect'
   | 'ellipse'
@@ -171,6 +187,7 @@ const TOOLBAR_GROUPS: ReadonlyArray<ReadonlyArray<ToolbarToolItem>> = [
   ],
   [
     { id: 'card', label: '灵感卡', shortcut: '3', Icon: Lightbulb },
+    { id: 'mindmap', label: '思维导图', shortcut: 'M', Icon: GitBranch },
     { id: 'pen', label: '画笔', shortcut: '4', Icon: PenTool },
     { id: 'eraser', label: '橡皮擦', shortcut: '5', Icon: Eraser },
   ],
@@ -202,6 +219,8 @@ const TOOL_SHORTCUT_MAP: Record<string, InspirationTool> = {
   'b': 'marquee',
   'B': 'marquee',
   '3': 'card',
+  'm': 'mindmap',
+  'M': 'mindmap',
   '4': 'pen',
   '5': 'eraser',
   '6': 'rect',
@@ -392,6 +411,139 @@ function shortenArrowLine(
   };
 }
 
+const ARROW_HEAD_SIZE_PRESETS: ReadonlyArray<{ label: string; size: number }> = [
+  { label: '小', size: 10 },
+  { label: '中', size: 15 },
+  { label: '大', size: 22 },
+  { label: '特大', size: 30 },
+];
+
+const ARROW_ROUTING_OPTIONS: ReadonlyArray<{
+  id: ArrowRoutingMode;
+  label: string;
+}> = [
+  { id: 'straight', label: '直线' },
+  { id: 'curved', label: '曲线' },
+  { id: 'elbow', label: '折线' },
+];
+
+function buildRoutedArrowGeometry(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  routing: ArrowRoutingMode,
+  headSize: number,
+  arrowMode: 'end' | 'start' | 'both' | 'none',
+  curveOffset?: { dx: number; dy: number },
+): {
+  hitPath: string;
+  shaftPath: string;
+  endFromX: number;
+  endFromY: number;
+  startFromX: number;
+  startFromY: number;
+  handleX: number;
+  handleY: number;
+} {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  const midX = (x1 + x2) / 2;
+  const midY = (y1 + y2) / 2;
+  const hasStart = arrowMode === 'start' || arrowMode === 'both';
+  const hasEnd = arrowMode === 'end' || arrowMode === 'both';
+
+  if (routing === 'curved') {
+    const defaultBend = Math.min(96, Math.max(28, dist * 0.22));
+    const nx = dist > 1 ? -dy / dist : 0;
+    const ny = dist > 1 ? dx / dist : -1;
+    const cx = curveOffset ? midX + curveOffset.dx : midX + nx * defaultBend;
+    const cy = curveOffset ? midY + curveOffset.dy : midY + ny * defaultBend;
+
+    const endVecX = x2 - cx;
+    const endVecY = y2 - cy;
+    const endLen = Math.hypot(endVecX, endVecY) || 1;
+    const endInset = hasEnd ? Math.min(endLen * 0.45, headSize * 0.68) : 0;
+    const sx2 = x2 - (endVecX / endLen) * endInset;
+    const sy2 = y2 - (endVecY / endLen) * endInset;
+
+    const startVecX = x1 - cx;
+    const startVecY = y1 - cy;
+    const startLen = Math.hypot(startVecX, startVecY) || 1;
+    const startInset = hasStart ? Math.min(startLen * 0.45, headSize * 0.68) : 0;
+    const sx1 = x1 - (startVecX / startLen) * startInset;
+    const sy1 = y1 - (startVecY / startLen) * startInset;
+
+    // 曲线中点 (t=0.5) 坐标用于放置拖拽弯曲手柄
+    const curveMidX = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+    const curveMidY = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+
+    return {
+      hitPath: `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`,
+      shaftPath: `M ${sx1.toFixed(1)} ${sy1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${sx2.toFixed(1)} ${sy2.toFixed(1)}`,
+      endFromX: cx,
+      endFromY: cy,
+      startFromX: cx,
+      startFromY: cy,
+      handleX: curveMidX,
+      handleY: curveMidY,
+    };
+  }
+
+  if (routing === 'elbow') {
+    const horizFirst = Math.abs(dx) >= Math.abs(dy);
+    if (horizFirst) {
+      const bendX = midX + (curveOffset?.dx ?? 0);
+      const startSegLen = Math.abs(bendX - x1);
+      const endSegLen = Math.abs(x2 - bendX);
+      const sInset = hasStart ? Math.min(startSegLen * 0.6, headSize * 0.68) : 0;
+      const eInset = hasEnd ? Math.min(endSegLen * 0.6, headSize * 0.68) : 0;
+      const sx1 = x1 + Math.sign(bendX - x1 || 1) * sInset;
+      const sx2 = x2 - Math.sign(x2 - bendX || 1) * eInset;
+      return {
+        hitPath: `M ${x1} ${y1} L ${bendX} ${y1} L ${bendX} ${y2} L ${x2} ${y2}`,
+        shaftPath: `M ${sx1.toFixed(1)} ${y1} L ${bendX.toFixed(1)} ${y1} L ${bendX.toFixed(1)} ${y2} L ${sx2.toFixed(1)} ${y2}`,
+        endFromX: bendX,
+        endFromY: y2,
+        startFromX: bendX,
+        startFromY: y1,
+        handleX: bendX,
+        handleY: midY,
+      };
+    }
+    const bendY = midY + (curveOffset?.dy ?? 0);
+    const startSegLen = Math.abs(bendY - y1);
+    const endSegLen = Math.abs(y2 - bendY);
+    const sInset = hasStart ? Math.min(startSegLen * 0.6, headSize * 0.68) : 0;
+    const eInset = hasEnd ? Math.min(endSegLen * 0.6, headSize * 0.68) : 0;
+    const sy1 = y1 + Math.sign(bendY - y1 || 1) * sInset;
+    const sy2 = y2 - Math.sign(y2 - bendY || 1) * eInset;
+    return {
+      hitPath: `M ${x1} ${y1} L ${x1} ${bendY} L ${x2} ${bendY} L ${x2} ${y2}`,
+      shaftPath: `M ${x1} ${sy1.toFixed(1)} L ${x1} ${bendY.toFixed(1)} L ${x2} ${bendY.toFixed(1)} L ${x2} ${sy2.toFixed(1)}`,
+      endFromX: x2,
+      endFromY: bendY,
+      startFromX: x1,
+      startFromY: bendY,
+      handleX: midX,
+      handleY: bendY,
+    };
+  }
+
+  const shaft = shortenArrowLine(x1, y1, x2, y2, headSize, arrowMode);
+  return {
+    hitPath: `M ${x1} ${y1} L ${x2} ${y2}`,
+    shaftPath: `M ${shaft.lx1.toFixed(1)} ${shaft.ly1.toFixed(1)} L ${shaft.lx2.toFixed(1)} ${shaft.ly2.toFixed(1)}`,
+    endFromX: x1,
+    endFromY: y1,
+    startFromX: x2,
+    startFromY: y2,
+    handleX: midX,
+    handleY: midY,
+  };
+}
+
 function pointToSegmentDist(
   px: number,
   py: number,
@@ -441,6 +593,19 @@ export function InspirationCanvas({
   const addGroup = useInspirationBoardStore((s) => s.addGroup);
   const updateGroup = useInspirationBoardStore((s) => s.updateGroup);
   const deleteGroup = useInspirationBoardStore((s) => s.deleteGroup);
+  const addMindMapNodes = useInspirationBoardStore((s) => s.addMindMapNodes);
+  const updateMindMapNode = useInspirationBoardStore(
+    (s) => s.updateMindMapNode,
+  );
+  const replaceMindMapTree = useInspirationBoardStore(
+    (s) => s.replaceMindMapTree,
+  );
+  const deleteMindMapBranch = useInspirationBoardStore(
+    (s) => s.deleteMindMapBranch,
+  );
+  const moveMindMapSubtree = useInspirationBoardStore(
+    (s) => s.moveMindMapSubtree,
+  );
   const batchTranslate = useInspirationBoardStore((s) => s.batchTranslate);
 
   const entities = useBookStore((s) => s.entities);
@@ -546,6 +711,9 @@ export function InspirationCanvas({
 
   const [dashedMode, setDashedMode] = useState(false);
   const [filledShape, setFilledShape] = useState(true);
+  const [arrowRoutingMode, setArrowRoutingMode] =
+    useState<ArrowRoutingMode>('straight');
+  const [arrowHeadSize, setArrowHeadSize] = useState<number>(15);
   const [styleDockOpen, setStyleDockOpen] = useState(false);
   const [activeStampId, setActiveStampId] = useState<string>(
     INSPIRATION_STAMP_PRESETS[0]!.id,
@@ -637,6 +805,11 @@ export function InspirationCanvas({
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [editingStampId, setEditingStampId] = useState<string | null>(null);
   const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
+  const [selectedMindMapId, setSelectedMindMapId] = useState<string | null>(
+    null,
+  );
+  const [editingMindMapId, setEditingMindMapId] = useState<string | null>(null);
+  const [mindMapImportOpen, setMindMapImportOpen] = useState(false);
 
   // 关联设定弹窗目标卡片与分类筛选
   const [linkEntityCardId, setLinkEntityCardId] = useState<string | null>(null);
@@ -690,7 +863,9 @@ export function InspirationCanvas({
       | 'resize-card'
       | 'resize-shape'
       | 'arrow-start'
-      | 'arrow-end';
+      | 'arrow-end'
+      | 'arrow-bend'
+      | 'mindmap';
     id?: string;
     startClientX: number;
     startClientY: number;
@@ -698,6 +873,9 @@ export function InspirationCanvas({
     origY: number;
     origW?: number;
     origH?: number;
+    lastWorldX?: number;
+    lastWorldY?: number;
+    altKey?: boolean;
     multiOrigins?: {
       cards: Array<{ id: string; x: number; y: number }>;
       shapes: Array<{ id: string; x: number; y: number }>;
@@ -1037,7 +1215,176 @@ export function InspirationCanvas({
     return () => window.removeEventListener('mousedown', close);
   }, [contextMenu, editingWidthPopover]);
 
-  // 键盘快捷键：1~0 & - 切换工具 + Delete 删除 + Esc 取消
+  // 思维导图可见节点（自动隐藏已折叠父节点下的后代）与子节点统计
+  const mindMapNodes = useMemo(() => data.mindMaps ?? [], [data.mindMaps]);
+  const mindMapById = useMemo(
+    () => new Map(mindMapNodes.map((n) => [n.id, n])),
+    [mindMapNodes],
+  );
+  const visibleMindMapNodes = useMemo(() => {
+    const isHidden = (node: InspirationMindMapNode): boolean => {
+      let curPid = node.parentId;
+      let guard = 0;
+      while (curPid && guard < 40) {
+        const p = mindMapById.get(curPid);
+        if (!p) break;
+        if (p.collapsed) return true;
+        curPid = p.parentId;
+        guard += 1;
+      }
+      return false;
+    };
+    return mindMapNodes.filter((n) => !isHidden(n));
+  }, [mindMapNodes, mindMapById]);
+
+  const mindMapDescendantCounts = useMemo(() => {
+    const childrenMap = new Map<string, string[]>();
+    for (const n of mindMapNodes) {
+      if (!n.parentId) continue;
+      if (!childrenMap.has(n.parentId)) childrenMap.set(n.parentId, []);
+      childrenMap.get(n.parentId)!.push(n.id);
+    }
+    const counts = new Map<string, number>();
+    const countOf = (id: string): number => {
+      if (counts.has(id)) return counts.get(id)!;
+      const kids = childrenMap.get(id) ?? [];
+      let total = kids.length;
+      for (const kid of kids) total += countOf(kid);
+      counts.set(id, total);
+      return total;
+    };
+    for (const n of mindMapNodes) countOf(n.id);
+    return counts;
+  }, [mindMapNodes]);
+
+  const handleCreateMindMapRoot = useCallback(
+    (x: number, y: number) => {
+      const nodes = buildMindMapNodesFromMarkdown(
+        '# 核心主题\n## 分支一\n## 分支二',
+        x,
+        y,
+        'right',
+      );
+      addMindMapNodes(scopeKey, nodes);
+      const root = nodes[0];
+      if (root) {
+        setSelectedMindMapId(root.id);
+        setEditingMindMapId(root.id);
+      }
+      setSelectedItems([]);
+      selectTool('select');
+      showToast('已新建思维导图（选中节点按 Tab 加子节点，Enter 加同级）');
+    },
+    [addMindMapNodes, scopeKey, selectTool, showToast],
+  );
+
+  const handleAddMindMapChild = useCallback(
+    (parentId: string) => {
+      const parent = mindMapById.get(parentId);
+      if (!parent) return;
+      const treeNodes = mindMapNodes.filter((n) => n.rootId === parent.rootId);
+      const depth = (() => {
+        let d = 1;
+        let p: InspirationMindMapNode | undefined = parent;
+        while (p?.parentId && d < 12) {
+          p = mindMapById.get(p.parentId);
+          d += 1;
+        }
+        return d;
+      })();
+      const branchColors: InspirationColorToken[] = [
+        'char',
+        'loc',
+        'lore',
+        'fs',
+        'stage',
+      ];
+      const existingKids = treeNodes.filter((n) => n.parentId === parentId);
+      const nextColor =
+        parent.parentId === null
+          ? branchColors[existingKids.length % branchColors.length]!
+          : parent.colorToken;
+      const newText = '新分支';
+      const size = estimateMindMapNodeSize(newText, depth);
+      const created: InspirationMindMapNode = {
+        id: createId('imm'),
+        rootId: parent.rootId,
+        parentId,
+        text: newText,
+        x: parent.x + parent.width + 54,
+        y: parent.y,
+        width: size.width,
+        height: size.height,
+        colorToken: nextColor,
+      };
+      const updated = treeNodes.map((n) =>
+        n.id === parentId ? { ...n, collapsed: false } : n,
+      );
+      const laidOut = layoutMindMapNodes(
+        [...updated, created],
+        parent.rootId,
+      );
+      replaceMindMapTree(scopeKey, parent.rootId, laidOut);
+      setSelectedMindMapId(created.id);
+      setEditingMindMapId(created.id);
+    },
+    [mindMapById, mindMapNodes, replaceMindMapTree, scopeKey],
+  );
+
+  const handleAddMindMapSibling = useCallback(
+    (nodeId: string) => {
+      const node = mindMapById.get(nodeId);
+      if (!node) return;
+      if (!node.parentId) {
+        handleAddMindMapChild(node.id);
+        return;
+      }
+      handleAddMindMapChild(node.parentId);
+    },
+    [mindMapById, handleAddMindMapChild],
+  );
+
+  const handleRelayoutMindMap = useCallback(
+    (rootId: string, dir?: MindMapLayoutDir) => {
+      const treeNodes = mindMapNodes.filter((n) => n.rootId === rootId);
+      if (treeNodes.length === 0) return;
+      const laidOut = layoutMindMapNodes(treeNodes, rootId, dir);
+      replaceMindMapTree(scopeKey, rootId, laidOut);
+    },
+    [mindMapNodes, replaceMindMapTree, scopeKey],
+  );
+
+  const handleGenerateMindMapFromMd = useCallback(
+    (markdown: string, layoutDir: MindMapLayoutDir) => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const cx = rect ? (rect.width / 2 - pan.x) / zoom : 280;
+      const cy = rect ? (rect.height / 2 - pan.y) / zoom : 220;
+      const nodes = buildMindMapNodesFromMarkdown(markdown, cx, cy, layoutDir);
+      if (nodes.length === 0) return;
+      addMindMapNodes(scopeKey, nodes);
+      setSelectedMindMapId(nodes[0]!.id);
+      setSelectedItems([]);
+      selectTool('select');
+      showToast(`已从 Markdown 生成思维导图（共 ${nodes.length} 个节点）`);
+    },
+    [addMindMapNodes, pan.x, pan.y, scopeKey, selectTool, showToast, zoom],
+  );
+
+  const handleCopyMindMapAsMd = useCallback(
+    async (rootId: string) => {
+      const md = exportMindMapToMarkdown(mindMapNodes, rootId);
+      if (!md) return;
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast('已复制该思维导图为 Markdown 格式');
+      } catch {
+        showToast('剪贴板不可用，请重试');
+      }
+    },
+    [mindMapNodes, showToast],
+  );
+
+  // 键盘快捷键：1~0 & - 切换工具 + 思维导图 Tab/Enter + Delete 删除 + Esc 取消
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -1045,16 +1392,40 @@ export function InspirationCanvas({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) {
         return;
       }
-      if (linkEntityCardId || editingLinkId) return;
+      if (linkEntityCardId || editingLinkId || mindMapImportOpen) return;
 
       if (e.key === 'Escape') {
         selectTool('select');
         setSelectedItems([]);
+        setSelectedMindMapId(null);
+        setEditingMindMapId(null);
         setInspectorAnchor(null);
         setSelectionBox(null);
         setConnectingFrom(null);
         return;
       }
+
+      if (selectedMindMapId) {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          handleAddMindMapChild(selectedMindMapId);
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAddMindMapSibling(selectedMindMapId);
+          return;
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          const cur = mindMapById.get(selectedMindMapId);
+          deleteMindMapBranch(scopeKey, selectedMindMapId);
+          setSelectedMindMapId(cur?.parentId ?? null);
+          setEditingMindMapId(null);
+          return;
+        }
+      }
+
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedItems.length > 0) {
         e.preventDefault();
         for (const item of selectedItems) {
@@ -1074,7 +1445,20 @@ export function InspirationCanvas({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedItems, deleteObjRef, linkEntityCardId, editingLinkId, selectTool]);
+  }, [
+    selectedItems,
+    selectedMindMapId,
+    mindMapById,
+    deleteMindMapBranch,
+    handleAddMindMapChild,
+    handleAddMindMapSibling,
+    scopeKey,
+    deleteObjRef,
+    linkEntityCardId,
+    editingLinkId,
+    mindMapImportOpen,
+    selectTool,
+  ]);
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -1106,6 +1490,8 @@ export function InspirationCanvas({
     if (tool !== 'select') return;
     e.stopPropagation();
     setContextMenu(null);
+    setSelectedMindMapId(null);
+    setEditingMindMapId(null);
 
     if (e.ctrlKey || e.metaKey) {
       const k = objKey(ref);
@@ -1231,6 +1617,11 @@ export function InspirationCanvas({
       return;
     }
 
+    if (tool === 'mindmap') {
+      handleCreateMindMapRoot(pt.x, pt.y);
+      return;
+    }
+
     if (tool === 'eraser') {
       erasingActiveRef.current = true;
       eraseAtPoint(pt);
@@ -1318,6 +1709,8 @@ export function InspirationCanvas({
 
     // select 模式点空白：清空选中，拖动画布平移
     setSelectedItems([]);
+    setSelectedMindMapId(null);
+    setEditingMindMapId(null);
     setInspectorAnchor(null);
     setEditingCardId(null);
     setEditingGroupId(null);
@@ -1541,6 +1934,42 @@ export function InspirationCanvas({
       const x2 = Math.round(drag.origX + worldDx);
       const y2 = Math.round(drag.origY + worldDy);
       scheduleRafUpdate(() => updateArrow(scopeKey, arrowId, { x2, y2 }));
+    } else if (drag.kind === 'arrow-bend' && drag.id) {
+      if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
+      const arrowId = drag.id;
+      const targetAr = data.arrows.find((a) => a.id === arrowId);
+      if (targetAr) {
+        const midX = (targetAr.x1 + targetAr.x2) / 2;
+        const midY = (targetAr.y1 + targetAr.y2) / 2;
+        const nextHandleX = drag.origX + worldDx;
+        const nextHandleY = drag.origY + worldDy;
+        const routing = targetAr.routing ?? 'straight';
+        // 曲线模式下把中点手柄偏移转为控制点偏移 (2x)
+        const mult = routing === 'curved' ? 2 : 1;
+        const dxOff = Math.round((nextHandleX - midX) * mult);
+        const dyOff = Math.round((nextHandleY - midY) * mult);
+        scheduleRafUpdate(() =>
+          updateArrow(scopeKey, arrowId, {
+            curveOffset: { dx: dxOff, dy: dyOff },
+          }),
+        );
+      }
+    } else if (drag.kind === 'mindmap' && drag.id) {
+      if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
+      const curWorld = screenToCanvas(e.clientX, e.clientY);
+      const prevX = drag.lastWorldX ?? curWorld.x;
+      const prevY = drag.lastWorldY ?? curWorld.y;
+      const stepDx = curWorld.x - prevX;
+      const stepDy = curWorld.y - prevY;
+      if (Math.abs(stepDx) >= 1 || Math.abs(stepDy) >= 1) {
+        drag.lastWorldX = curWorld.x;
+        drag.lastWorldY = curWorld.y;
+        const nodeId = drag.id;
+        const moveSubtree = !drag.altKey;
+        scheduleRafUpdate(() =>
+          moveMindMapSubtree(scopeKey, nodeId, stepDx, stepDy, moveSubtree),
+        );
+      }
     }
   };
 
@@ -1663,6 +2092,8 @@ export function InspirationCanvas({
             strokeWidth,
             dashed: dashedMode,
             arrowMode: 'end',
+            routing: arrowRoutingMode,
+            headSize: arrowHeadSize,
           });
           setSelectedItems([{ kind: 'arrow', id: created.id }]);
           setInspectorAnchor(null);
@@ -1764,6 +2195,14 @@ export function InspirationCanvas({
         y: minY,
         w: Math.max(20, Math.max(...xs) - minX),
         h: Math.max(20, Math.max(...ys) - minY),
+      });
+    }
+    for (const mm of visibleMindMapNodes) {
+      boundsList.push({
+        x: mm.x,
+        y: mm.y,
+        w: mm.width,
+        h: mm.height,
       });
     }
 
@@ -2039,20 +2478,6 @@ export function InspirationCanvas({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onContextMenu={(e) => e.preventDefault()}
-      onDoubleClick={(e) => {
-        if (tool !== 'select') return;
-        if ((e.target as HTMLElement).closest('[data-icanvas-item="1"]')) return;
-        const pt = screenToCanvas(e.clientX, e.clientY);
-        const created = addCard(scopeKey, {
-          x: pt.x - 118,
-          y: pt.y - 68,
-          colorToken,
-          customColor: customColor || undefined,
-        });
-        setSelectedItems([{ kind: 'card', id: created.id }]);
-        setInspectorAnchor(null);
-        setEditingCardId(created.id);
-      }}
       className="relative flex flex-1 touch-none overflow-hidden select-none"
       style={{
         backgroundColor,
@@ -2351,6 +2776,20 @@ export function InspirationCanvas({
               </AnimatePresence>
             </div>
 
+            {/* Markdown 转思维导图快捷入口 */}
+            <button
+              type="button"
+              onClick={() => setMindMapImportOpen(true)}
+              title="Markdown 一键生成思维导图（支持导入本书大纲与剧情模板）"
+              className="group relative inline-flex h-8 cursor-pointer items-center gap-1 rounded-[11px] px-2 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] lg:h-9 lg:px-2.5"
+              style={{
+                color: 'var(--color-lore)',
+              }}
+            >
+              <FileCode2 className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+              <span className="hidden xl:inline">MD导图</span>
+            </button>
+
             <span
               aria-hidden="true"
               className="mx-1 h-5 w-px shrink-0"
@@ -2586,6 +3025,77 @@ export function InspirationCanvas({
                         </svg>
                         <span>虚线</span>
                       </button>
+                    </div>
+                  </>
+                ) : null}
+
+                {/* 箭头形态（直线/曲线/折线）与箭头头部大小（箭头工具激活时展示） */}
+                {tool === 'arrow' ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-px"
+                      style={{ backgroundColor: 'var(--border-subtle)' }}
+                    />
+                    <div
+                      className="flex items-center gap-0.5 rounded-[9px] p-0.5"
+                      style={{ backgroundColor: 'var(--bg-subtle)' }}
+                    >
+                      {ARROW_ROUTING_OPTIONS.map((rt) => {
+                        const active = arrowRoutingMode === rt.id;
+                        return (
+                          <button
+                            key={rt.id}
+                            type="button"
+                            onClick={() => setArrowRoutingMode(rt.id)}
+                            className="cursor-pointer rounded-[7px] px-2 py-1 text-[11px] font-medium transition-colors"
+                            style={{
+                              backgroundColor: active
+                                ? 'var(--bg-surface)'
+                                : 'transparent',
+                              color: active
+                                ? 'var(--text-primary)'
+                                : 'var(--text-muted)',
+                              boxShadow: active ? 'var(--shadow-sm)' : 'none',
+                            }}
+                          >
+                            {rt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div
+                      className="flex items-center gap-1 rounded-[9px] px-2 py-1"
+                      style={{ backgroundColor: 'var(--bg-subtle)' }}
+                      title="箭头头部大小"
+                    >
+                      <span
+                        className="text-[10.5px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        箭头
+                      </span>
+                      {ARROW_HEAD_SIZE_PRESETS.map((preset) => {
+                        const active = Math.abs(arrowHeadSize - preset.size) <= 2;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setArrowHeadSize(preset.size)}
+                            className="cursor-pointer rounded-[6px] px-1.5 py-0.5 text-[10.5px] font-medium"
+                            style={{
+                              backgroundColor: active
+                                ? 'var(--text-primary)'
+                                : 'transparent',
+                              color: active
+                                ? 'var(--bg-surface)'
+                                : 'var(--text-secondary)',
+                            }}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 ) : null}
@@ -3082,20 +3592,24 @@ export function InspirationCanvas({
             );
           })}
 
-          {/* 3. 自由箭头（箭杆自动内缩衔接燕尾箭镞，绝不出头，支持两端拖拽） */}
+          {/* 3. 自由箭头（支持直线 / 曲线 / 折线三形态 + 独立箭头头部大小 + 拖拽弯曲手柄） */}
           {data.arrows.map((ar) => {
             const col = resolveInspirationColor(ar.colorToken, ar.customColor);
             const isSel = selectedKeySet.has(`arrow:${ar.id}`);
             const sw = ar.strokeWidth ?? 2;
             const visualSw = isSel ? sw + 0.8 : sw;
-            const headSize = Math.max(12, visualSw * 3.1 + 7);
-            const shaft = shortenArrowLine(
+            const headSize =
+              ar.headSize ?? Math.max(12, visualSw * 3.1 + 7);
+            const routing: ArrowRoutingMode = ar.routing ?? 'straight';
+            const geom = buildRoutedArrowGeometry(
               ar.x1,
               ar.y1,
               ar.x2,
               ar.y2,
+              routing,
               headSize,
               ar.arrowMode,
+              ar.curveOffset,
             );
             return (
               <g
@@ -3116,27 +3630,30 @@ export function InspirationCanvas({
                   });
                 }}
               >
-                <line
-                  x1={ar.x1}
-                  y1={ar.y1}
-                  x2={ar.x2}
-                  y2={ar.y2}
+                <path
+                  d={geom.hitPath}
+                  fill="none"
                   stroke="transparent"
                   strokeWidth={16}
                 />
-                <line
-                  x1={shaft.lx1}
-                  y1={shaft.ly1}
-                  x2={shaft.lx2}
-                  y2={shaft.ly2}
+                <path
+                  d={geom.shaftPath}
+                  fill="none"
                   stroke={col.color}
                   strokeWidth={visualSw}
                   strokeDasharray={ar.dashed ? '7 5' : undefined}
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
                 {ar.arrowMode === 'end' || ar.arrowMode === 'both' ? (
                   <path
-                    d={buildArrowHeadPath(ar.x1, ar.y1, ar.x2, ar.y2, headSize)}
+                    d={buildArrowHeadPath(
+                      geom.endFromX,
+                      geom.endFromY,
+                      ar.x2,
+                      ar.y2,
+                      headSize,
+                    )}
                     fill={col.color}
                     stroke={col.color}
                     strokeWidth={Math.min(1.2, visualSw * 0.3)}
@@ -3145,7 +3662,13 @@ export function InspirationCanvas({
                 ) : null}
                 {ar.arrowMode === 'start' || ar.arrowMode === 'both' ? (
                   <path
-                    d={buildArrowHeadPath(ar.x2, ar.y2, ar.x1, ar.y1, headSize)}
+                    d={buildArrowHeadPath(
+                      geom.startFromX,
+                      geom.startFromY,
+                      ar.x1,
+                      ar.y1,
+                      headSize,
+                    )}
                     fill={col.color}
                     stroke={col.color}
                     strokeWidth={Math.min(1.2, visualSw * 0.3)}
@@ -3194,6 +3717,31 @@ export function InspirationCanvas({
                         };
                       }}
                     />
+                    {routing === 'curved' || routing === 'elbow' ? (
+                      <rect
+                        x={geom.handleX - 5.5}
+                        y={geom.handleY - 5.5}
+                        width={11}
+                        height={11}
+                        rx={2}
+                        transform={`rotate(45 ${geom.handleX} ${geom.handleY})`}
+                        fill="var(--color-stage)"
+                        stroke="var(--bg-surface)"
+                        strokeWidth={1.8}
+                        className="cursor-grab"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          dragStateRef.current = {
+                            kind: 'arrow-bend',
+                            id: ar.id,
+                            startClientX: e.clientX,
+                            startClientY: e.clientY,
+                            origX: geom.handleX,
+                            origY: geom.handleY,
+                          };
+                        }}
+                      />
+                    ) : null}
                   </>
                 ) : null}
               </g>
@@ -3289,6 +3837,50 @@ export function InspirationCanvas({
             );
           })}
 
+          {/* 4b. 思维导图有机曲线树枝连线 */}
+          {visibleMindMapNodes.map((node) => {
+            if (!node.parentId) return null;
+            const parent = mindMapById.get(node.parentId);
+            if (!parent) return null;
+            const rootNode = mindMapById.get(node.rootId);
+            const dir = rootNode?.layoutDir ?? 'right';
+            const col = resolveInspirationColor(
+              node.colorToken,
+              node.customColor,
+            );
+            let d = '';
+            if (dir === 'down') {
+              const sx = parent.x + parent.width / 2;
+              const sy = parent.y + parent.height;
+              const tx = node.x + node.width / 2;
+              const ty = node.y;
+              const cy = (sy + ty) / 2;
+              d = `M ${sx} ${sy} C ${sx} ${cy}, ${tx} ${cy}, ${tx} ${ty}`;
+            } else {
+              const isLeft =
+                node.x + node.width / 2 < parent.x + parent.width / 2;
+              const sx = isLeft ? parent.x : parent.x + parent.width;
+              const sy = parent.y + parent.height / 2;
+              const tx = isLeft ? node.x + node.width : node.x;
+              const ty = node.y + node.height / 2;
+              const dx = Math.max(28, Math.abs(tx - sx) * 0.48);
+              const c1x = isLeft ? sx - dx : sx + dx;
+              const c2x = isLeft ? tx + dx : tx - dx;
+              d = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
+            }
+            return (
+              <path
+                key={`mm-edge-${node.id}`}
+                d={d}
+                fill="none"
+                stroke={col.color}
+                strokeWidth={parent.parentId === null ? 2.4 : 1.8}
+                strokeLinecap="round"
+                opacity={0.78}
+              />
+            );
+          })}
+
           {/* 5. 正在绘制中的草稿预览 */}
           {draftStroke.length > 1 ? (
             <path
@@ -3304,34 +3896,33 @@ export function InspirationCanvas({
           {draftBox ? (
             tool === 'arrow' ? (
               (() => {
-                const draftHeadSize = Math.max(12, strokeWidth * 3.1 + 7);
-                const draftShaft = shortenArrowLine(
+                const draftGeom = buildRoutedArrowGeometry(
                   draftBox.x1,
                   draftBox.y1,
                   draftBox.x2,
                   draftBox.y2,
-                  draftHeadSize,
+                  arrowRoutingMode,
+                  arrowHeadSize,
                   'end',
                 );
                 return (
                   <g>
-                    <line
-                      x1={draftShaft.lx1}
-                      y1={draftShaft.ly1}
-                      x2={draftShaft.lx2}
-                      y2={draftShaft.ly2}
+                    <path
+                      d={draftGeom.shaftPath}
+                      fill="none"
                       stroke={activeColorStyle.color}
                       strokeWidth={strokeWidth}
                       strokeDasharray={dashedMode ? '7 5' : undefined}
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
                     <path
                       d={buildArrowHeadPath(
-                        draftBox.x1,
-                        draftBox.y1,
+                        draftGeom.endFromX,
+                        draftGeom.endFromY,
                         draftBox.x2,
                         draftBox.y2,
-                        draftHeadSize,
+                        arrowHeadSize,
                       )}
                       fill={activeColorStyle.color}
                       stroke={activeColorStyle.color}
@@ -3517,6 +4108,235 @@ export function InspirationCanvas({
             >
               {lk.label || '关联'}
             </button>
+          );
+        })}
+
+        {/* 思维导图节点层（支持 Tab 添加子节点、Enter 添加同级、双击编辑、拖拽子树、折叠展开与一键整理） */}
+        {visibleMindMapNodes.map((node) => {
+          const isRoot = node.parentId === null;
+          const isSel = selectedMindMapId === node.id;
+          const isEdit = editingMindMapId === node.id;
+          const col = resolveInspirationColor(
+            node.colorToken,
+            node.customColor,
+          );
+          const descCount = mindMapDescendantCounts.get(node.id) ?? 0;
+          const rootNode = mindMapById.get(node.rootId);
+          const curDir: MindMapLayoutDir = rootNode?.layoutDir ?? 'right';
+
+          return (
+            <div
+              key={node.id}
+              data-icanvas-item="1"
+              onPointerDown={(e) => {
+                if (e.button !== 0 || isEdit) return;
+                e.stopPropagation();
+                setSelectedMindMapId(node.id);
+                setSelectedItems([]);
+                setInspectorAnchor(null);
+                const startWorld = screenToCanvas(e.clientX, e.clientY);
+                dragStateRef.current = {
+                  kind: 'mindmap',
+                  id: node.id,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  origX: node.x,
+                  origY: node.y,
+                  lastWorldX: startWorld.x,
+                  lastWorldY: startWorld.y,
+                  altKey: e.altKey,
+                };
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setSelectedMindMapId(node.id);
+                setEditingMindMapId(node.id);
+              }}
+              className="pointer-events-auto absolute flex items-center justify-center rounded-[12px] px-3 py-1.5 transition-shadow"
+              style={{
+                left: node.x,
+                top: node.y,
+                width: node.width,
+                minHeight: node.height,
+                backgroundColor: isRoot ? 'var(--text-primary)' : 'var(--bg-surface)',
+                color: isRoot ? 'var(--bg-surface)' : 'var(--text-primary)',
+                border: `${isSel ? 2 : 1.5}px solid ${
+                  isRoot
+                    ? isSel
+                      ? 'var(--color-stage)'
+                      : 'var(--text-primary)'
+                    : col.color
+                }`,
+                boxShadow: isSel
+                  ? 'var(--shadow-md)'
+                  : 'var(--shadow-sm)',
+                cursor: isEdit ? 'text' : 'grab',
+              }}
+            >
+              {/* 选中节点顶部迷你思维导图动作条 */}
+              {isSel && !isEdit ? (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="absolute -top-9 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full px-2 py-1 text-[10.5px] whitespace-nowrap backdrop-blur-xl"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-strong)',
+                    boxShadow: 'var(--shadow-md)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleAddMindMapChild(node.id)}
+                    title="添加子节点 (Tab)"
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-0.5 font-medium hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    子
+                  </button>
+                  {!isRoot ? (
+                    <button
+                      type="button"
+                      onClick={() => handleAddMindMapSibling(node.id)}
+                      title="添加同级节点 (Enter)"
+                      className="cursor-pointer rounded-full px-1.5 py-0.5 font-medium hover:bg-[var(--bg-subtle)]"
+                    >
+                      +同级
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => handleRelayoutMindMap(node.rootId)}
+                    title="自动整齐排列该思维导图"
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-0.5 hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Wand2 className="h-2.5 w-2.5" />
+                    整理
+                  </button>
+                  {isRoot ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextDir: MindMapLayoutDir =
+                          curDir === 'right'
+                            ? 'both'
+                            : curDir === 'both'
+                              ? 'down'
+                              : 'right';
+                        handleRelayoutMindMap(node.rootId, nextDir);
+                      }}
+                      title="切换导图布局方向（向右 / 双向 / 向下）"
+                      className="cursor-pointer rounded-full px-1.5 py-0.5 hover:bg-[var(--bg-subtle)]"
+                      style={{ color: 'var(--color-lore)' }}
+                    >
+                      {curDir === 'right'
+                        ? '向右'
+                        : curDir === 'both'
+                          ? '双向'
+                          : '向下'}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyMindMapAsMd(node.rootId)}
+                    title="复制整棵思维导图为 Markdown"
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-0.5 hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Copy className="h-2.5 w-2.5" />
+                    MD
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteMindMapBranch(scopeKey, node.id);
+                      setSelectedMindMapId(node.parentId);
+                    }}
+                    title="删除本节点及子分支 (Delete)"
+                    className="inline-flex cursor-pointer items-center rounded-full p-1 hover:bg-[var(--danger-bg)]"
+                    style={{ color: 'var(--danger-color)' }}
+                  >
+                    <Trash2 className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              ) : null}
+
+              {isEdit ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={node.text}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const nextText = e.target.value;
+                    const depth = isRoot ? 0 : 1;
+                    const nextSize = estimateMindMapNodeSize(nextText, depth);
+                    updateMindMapNode(scopeKey, node.id, {
+                      text: nextText,
+                      width: nextSize.width,
+                      height: nextSize.height,
+                    });
+                  }}
+                  onBlur={() => setEditingMindMapId(null)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingMindMapId(null);
+                    } else if (e.key === 'Tab') {
+                      e.preventDefault();
+                      setEditingMindMapId(null);
+                      handleAddMindMapChild(node.id);
+                    }
+                  }}
+                  className="w-full bg-transparent text-center text-[13px] font-medium outline-none"
+                  style={{ color: 'inherit' }}
+                />
+              ) : (
+                <span
+                  className={`w-full text-center leading-snug break-words ${
+                    isRoot
+                      ? 'font-serif-literary text-[14px] font-semibold'
+                      : 'text-[12.5px] font-medium'
+                  }`}
+                >
+                  {node.text || '未命名节点'}
+                </span>
+              )}
+
+              {/* 折叠/展开子分支徽章 */}
+              {descCount > 0 ? (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const nextCollapsed = !node.collapsed;
+                    const treeNodes = mindMapNodes
+                      .filter((n) => n.rootId === node.rootId)
+                      .map((n) =>
+                        n.id === node.id
+                          ? { ...n, collapsed: nextCollapsed }
+                          : n,
+                      );
+                    replaceMindMapTree(
+                      scopeKey,
+                      node.rootId,
+                      layoutMindMapNodes(treeNodes, node.rootId),
+                    );
+                  }}
+                  title={node.collapsed ? '展开子分支' : '折叠子分支'}
+                  className="absolute -right-2.5 top-1/2 inline-flex h-5 min-w-[20px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums"
+                  style={{
+                    backgroundColor: node.collapsed
+                      ? col.color
+                      : 'var(--bg-surface)',
+                    color: node.collapsed ? 'var(--bg-surface)' : col.color,
+                    border: `1.5px solid ${col.color}`,
+                  }}
+                >
+                  {node.collapsed ? `+${descCount}` : '−'}
+                </button>
+              ) : null}
+            </div>
           );
         })}
 
@@ -4126,9 +4946,38 @@ export function InspirationCanvas({
             </>
           ) : null}
 
-          {/* 自由箭头专用：虚实 + 四态箭头 + 3档粗细 */}
+          {/* 自由箭头专用：三形态 + 虚实 + 四态箭头 + 箭头头部大小 + 3档粗细 */}
           {inspectedObj.kind === 'arrow' ? (
             <>
+              <div className="flex items-center gap-0.5">
+                {ARROW_ROUTING_OPTIONS.map((rt) => {
+                  const curRouting = inspectedObj.item.routing ?? 'straight';
+                  const active = curRouting === rt.id;
+                  return (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      onClick={() =>
+                        updateArrow(scopeKey, inspectedObj.item.id, {
+                          routing: rt.id,
+                          curveOffset: undefined,
+                        })
+                      }
+                      className="cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--text-primary)'
+                          : 'var(--bg-subtle)',
+                        color: active
+                          ? 'var(--bg-surface)'
+                          : 'var(--text-secondary)',
+                      }}
+                    >
+                      {rt.label}
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -4176,6 +5025,47 @@ export function InspirationCanvas({
                     {am.label}
                   </button>
                 ))}
+              </div>
+              {/* 箭头头部大小调节 */}
+              <div
+                className="flex items-center gap-1 rounded-[7px] px-1.5 py-0.5"
+                style={{ backgroundColor: 'var(--bg-subtle)' }}
+                title="拖动或点选调节箭头头部尺寸"
+              >
+                <span
+                  className="text-[10px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  箭头
+                </span>
+                <input
+                  type="range"
+                  min={8}
+                  max={34}
+                  step={1}
+                  value={
+                    inspectedObj.item.headSize ??
+                    Math.max(12, (inspectedObj.item.strokeWidth ?? 2) * 3.1 + 7)
+                  }
+                  onChange={(e) =>
+                    updateArrow(scopeKey, inspectedObj.item.id, {
+                      headSize: Number(e.target.value),
+                    })
+                  }
+                  className="w-[54px] cursor-pointer accent-[var(--text-primary)]"
+                />
+                <span
+                  className="w-5 text-right text-[10px] tabular-nums"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {Math.round(
+                    inspectedObj.item.headSize ??
+                      Math.max(
+                        12,
+                        (inspectedObj.item.strokeWidth ?? 2) * 3.1 + 7,
+                      ),
+                  )}
+                </span>
               </div>
               <div
                 className="flex items-center gap-0.5 rounded-[7px] p-0.5"
@@ -5287,6 +6177,17 @@ export function InspirationCanvas({
               </div>
             </div>
           </motion.div>
+        ) : null}
+      </AnimatePresence>
+      {/* Markdown 转思维导图弹窗 */}
+      <AnimatePresence>
+        {mindMapImportOpen ? (
+          <MindMapImportModal
+            key="MindMapImportModal"
+            open={mindMapImportOpen}
+            onClose={() => setMindMapImportOpen(false)}
+            onGenerate={handleGenerateMindMapFromMd}
+          />
         ) : null}
       </AnimatePresence>
     </main>

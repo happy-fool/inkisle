@@ -680,6 +680,64 @@ input[type="range"].ink-range::-webkit-slider-thumb:hover {
   color: var(--color-hinted);
 }
 
+/* Obsidian 风格 [[词条]] 双向引用内联标签 */
+.ink-wikilink {
+  display: inline;
+  padding: 1px 4px;
+  border-radius: 5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+}
+
+.ink-wikilink::before {
+  content: "[[";
+  opacity: 0.48;
+  font-weight: 400;
+  margin-right: 1px;
+}
+
+.ink-wikilink::after {
+  content: "]]";
+  opacity: 0.48;
+  font-weight: 400;
+  margin-left: 1px;
+}
+
+.ink-wikilink:hover {
+  opacity: 0.88;
+}
+
+.ink-wikilink--character {
+  color: var(--color-char);
+  background-color: var(--color-char-bg);
+  border-bottom: 1.5px solid var(--color-char);
+}
+
+.ink-wikilink--location {
+  color: var(--color-loc);
+  background-color: var(--color-loc-bg);
+  border-bottom: 1.5px solid var(--color-loc);
+}
+
+.ink-wikilink--lore {
+  color: var(--color-lore);
+  background-color: var(--color-lore-bg);
+  border-bottom: 1.5px solid var(--color-lore);
+}
+
+.ink-wikilink--foreshadow {
+  color: var(--color-fs);
+  background-color: var(--color-fs-bg);
+  border-bottom: 1.5px solid var(--color-fs);
+}
+
+.ink-wikilink--chapter {
+  color: var(--text-primary);
+  background-color: var(--bg-subtle);
+  border-bottom: 1.5px dashed var(--border-strong);
+}
+
 .ink-fs-mark--resolved {
   background-color: transparent;
   border-bottom: 1.5px dotted var(--color-resolved);

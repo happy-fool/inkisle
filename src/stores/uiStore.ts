@@ -6,7 +6,101 @@ export type DrawerTabId = 'foreshadow' | EntityKind;
 
 export type InlineHighlightStyle = 'classic' | 'underline' | 'tint' | 'badge';
 
-export type CodexViewMode = 'split' | 'organizer' | 'tierlist';
+export type CodexViewMode = 'split' | 'organizer' | 'tierlist' | 'graph';
+
+export type SettingsTabId =
+  | 'toolbar'
+  | 'appearance'
+  | 'writing'
+  | 'storage'
+  | 'integrations'
+  | 'about';
+
+export type ToolbarItemKey =
+  | 'savePolicy'
+  | 'wordProgress'
+  | 'search'
+  | 'ai'
+  | 'ambient'
+  | 'typography'
+  | 'theme'
+  | 'sync'
+  | 'export'
+  | 'trash'
+  | 'about'
+  | 'miniMode'
+  | 'focusMode'
+  | 'rightDrawer';
+
+export interface ToolbarItemMeta {
+  key: ToolbarItemKey;
+  label: string;
+  desc: string;
+  group: 'writing' | 'appearance' | 'data' | 'window';
+}
+
+export const TOOLBAR_ITEM_META: ReadonlyArray<ToolbarItemMeta> = [
+  { key: 'savePolicy', label: '本地保存状态', desc: '显示落盘状态胶囊与护盘策略快捷入口', group: 'writing' },
+  { key: 'wordProgress', label: '字数进度环', desc: '展示本章字数与每日目标进度环（宽屏）', group: 'writing' },
+  { key: 'search', label: '全文检索替换', desc: '快速打开全文查找与批量替换（Ctrl+F）', group: 'writing' },
+  { key: 'ai', label: 'AI 灵感工坊', desc: '起名、大纲灵感、续写与地图底图生成', group: 'writing' },
+  { key: 'ambient', label: '专注氛围白噪音', desc: '雨声、木柴与纸笔白噪音混音器', group: 'appearance' },
+  { key: 'typography', label: '排版与字体', desc: '字号、行距、页宽、外部字体与界面预设', group: 'appearance' },
+  { key: 'theme', label: '文艺主题画廊', desc: '8 款纸感/暗墨/Gruvbox 主题快速切换', group: 'appearance' },
+  { key: 'sync', label: '局域网同步', desc: '电脑与安卓平板/手机局域网扫码同步', group: 'data' },
+  { key: 'export', label: '导入与导出', desc: '多格式书稿导出与备份文件导入', group: 'data' },
+  { key: 'trash', label: '回收站', desc: '查看并无损还原已删除章节/设定/阶段', group: 'data' },
+  { key: 'about', label: '关于与更新', desc: '版本信息、更新日志、在线自动更新与仓库', group: 'window' },
+  { key: 'miniMode', label: '极简小窗写作', desc: '置顶悬浮小窗专注码字（Ctrl+Shift+M）', group: 'window' },
+  { key: 'focusMode', label: '专注全屏模式', desc: '隐藏顶栏与双侧边栏沉浸写作（Ctrl+Shift+F）', group: 'window' },
+  { key: 'rightDrawer', label: '本章关联抽屉', desc: '切换右侧伏笔、角色、地点与设定提醒栏', group: 'window' },
+];
+
+export const DEFAULT_TOOLBAR_VISIBILITY: Record<ToolbarItemKey, boolean> = {
+  savePolicy: true,
+  wordProgress: true,
+  search: true,
+  ai: true,
+  ambient: true,
+  typography: true,
+  theme: true,
+  sync: true,
+  export: true,
+  trash: true,
+  about: false,
+  miniMode: true,
+  focusMode: true,
+  rightDrawer: true,
+};
+
+export const MINIMAL_TOOLBAR_VISIBILITY: Record<ToolbarItemKey, boolean> = {
+  savePolicy: true,
+  wordProgress: false,
+  search: true,
+  ai: false,
+  ambient: false,
+  typography: false,
+  theme: false,
+  sync: true,
+  export: false,
+  trash: false,
+  about: false,
+  miniMode: false,
+  focusMode: true,
+  rightDrawer: true,
+};
+
+export interface BoardFocusRequest {
+  boardId: string;
+  entityId?: string;
+  nonce: number;
+}
+
+export interface CodexJumpRequest {
+  kind: 'entity' | 'foreshadow' | 'stage';
+  id: string;
+  nonce: number;
+}
 
 export type AiModalTabId = 'naming' | 'outline' | 'continue' | 'map' | 'settings';
 
@@ -46,6 +140,34 @@ const INLINE_HIGHLIGHT_KEY = 'inkisle_inline_highlights_v1';
 const INLINE_HIGHLIGHT_STYLE_KEY = 'inkisle_highlight_style_v1';
 const MINI_AOT_KEY = 'inkisle_mini_aot_v1';
 const MINI_SIZE_KEY = 'inkisle_mini_size_v1';
+const TOOLBAR_VISIBILITY_KEY = 'inkisle_toolbar_visibility_v1';
+
+function readInitialToolbarVisibility(): Record<ToolbarItemKey, boolean> {
+  if (typeof window === 'undefined') return { ...DEFAULT_TOOLBAR_VISIBILITY };
+  try {
+    const raw = window.localStorage.getItem(TOOLBAR_VISIBILITY_KEY);
+    if (!raw) return { ...DEFAULT_TOOLBAR_VISIBILITY };
+    const parsed = JSON.parse(raw) as Partial<Record<ToolbarItemKey, unknown>>;
+    const out = { ...DEFAULT_TOOLBAR_VISIBILITY };
+    for (const item of TOOLBAR_ITEM_META) {
+      if (typeof parsed[item.key] === 'boolean') {
+        out[item.key] = parsed[item.key] as boolean;
+      }
+    }
+    return out;
+  } catch {
+    return { ...DEFAULT_TOOLBAR_VISIBILITY };
+  }
+}
+
+function saveToolbarVisibility(map: Record<ToolbarItemKey, boolean>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(TOOLBAR_VISIBILITY_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readInitialMiniAlwaysOnTop(): boolean {
   if (typeof window === 'undefined') return true;
@@ -109,6 +231,11 @@ interface UiState {
   aiModalOpen: boolean;
   aiModalTab: AiModalTabId;
   aboutModalOpen: boolean;
+  settingsModalOpen: boolean;
+  settingsModalTab: SettingsTabId;
+  toolbarVisibility: Record<ToolbarItemKey, boolean>;
+  pendingBoardFocus: BoardFocusRequest | null;
+  pendingCodexTarget: CodexJumpRequest | null;
   codexViewMode: CodexViewMode;
   codexCategoryFilter: string;
   boardItemPickerNonce: number;
@@ -145,6 +272,13 @@ interface UiState {
   setTrashModalOpen: (open: boolean) => void;
   setAiModalOpen: (open: boolean, tab?: AiModalTabId) => void;
   setAboutModalOpen: (open: boolean) => void;
+  setSettingsModalOpen: (open: boolean, tab?: SettingsTabId) => void;
+  setToolbarItemVisible: (key: ToolbarItemKey, visible: boolean) => void;
+  applyToolbarPreset: (preset: 'default' | 'all' | 'minimal') => void;
+  jumpToWhiteboard: (boardId: string, entityId?: string) => void;
+  clearPendingBoardFocus: () => void;
+  jumpToCodexItem: (kind: 'entity' | 'foreshadow' | 'stage', id: string) => void;
+  clearPendingCodexTarget: () => void;
   setCodexViewMode: (mode: CodexViewMode) => void;
   setCodexCategoryFilter: (catId: string) => void;
   requestBoardItemPicker: () => void;
@@ -187,6 +321,11 @@ export const useUiStore = create<UiState>()(
     aiModalOpen: false,
     aiModalTab: 'naming',
     aboutModalOpen: false,
+    settingsModalOpen: false,
+    settingsModalTab: 'toolbar',
+    toolbarVisibility: readInitialToolbarVisibility(),
+    pendingBoardFocus: null,
+    pendingCodexTarget: null,
     codexViewMode: 'split',
     codexCategoryFilter: 'all',
     boardItemPickerNonce: 0,
@@ -418,6 +557,72 @@ export const useUiStore = create<UiState>()(
     setAboutModalOpen: (open) => {
       set((state) => {
         state.aboutModalOpen = open;
+      });
+    },
+
+    setSettingsModalOpen: (open, tab) => {
+      set((state) => {
+        state.settingsModalOpen = open;
+        if (tab) {
+          state.settingsModalTab = tab;
+        }
+      });
+    },
+
+    setToolbarItemVisible: (key, visible) => {
+      set((state) => {
+        state.toolbarVisibility[key] = visible;
+        saveToolbarVisibility({ ...state.toolbarVisibility });
+      });
+    },
+
+    applyToolbarPreset: (preset) => {
+      set((state) => {
+        const next: Record<ToolbarItemKey, boolean> =
+          preset === 'all'
+            ? (Object.fromEntries(
+                TOOLBAR_ITEM_META.map((item) => [item.key, true]),
+              ) as Record<ToolbarItemKey, boolean>)
+            : preset === 'minimal'
+              ? { ...MINIMAL_TOOLBAR_VISIBILITY }
+              : { ...DEFAULT_TOOLBAR_VISIBILITY };
+        state.toolbarVisibility = next;
+        saveToolbarVisibility(next);
+      });
+    },
+
+    jumpToWhiteboard: (boardId, entityId) => {
+      set((state) => {
+        state.activeMode = 'board';
+        state.pendingBoardFocus = {
+          boardId,
+          entityId,
+          nonce: Date.now(),
+        };
+      });
+    },
+
+    clearPendingBoardFocus: () => {
+      set((state) => {
+        state.pendingBoardFocus = null;
+      });
+    },
+
+    jumpToCodexItem: (kind, id) => {
+      set((state) => {
+        state.activeMode = 'codex';
+        state.codexViewMode = 'split';
+        state.pendingCodexTarget = {
+          kind,
+          id,
+          nonce: Date.now(),
+        };
+      });
+    },
+
+    clearPendingCodexTarget: () => {
+      set((state) => {
+        state.pendingCodexTarget = null;
       });
     },
 

@@ -19,11 +19,13 @@ import {
   X,
 } from 'lucide-react';
 import { InkEmptyIllustration } from '@/app/InkEmptyIllustration';
+import { CodexGraphView } from '@/features/codex/CodexGraphView';
 import { CodexTierListView } from '@/features/codex/CodexTierListView';
 import { EntityDoubleLinksPanel } from '@/features/codex/EntityDoubleLinksPanel';
 import { EntityStageEvolutionPanel } from '@/features/codex/EntityStageEvolutionPanel';
 import { StageOrganizerDesk } from '@/features/codex/StageOrganizerDesk';
 import { StagePickerModal } from '@/features/codex/StagePickerModal';
+import { collectBookWikiReferences } from '@/lib/wikiLinks';
 import { extractPlainTextFromTipTap } from '@/lib/wordCount';
 import {
   DEFAULT_STAGES,
@@ -136,6 +138,10 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
   const setCodexViewMode = useUiStore((state) => state.setCodexViewMode);
   const category = useUiStore((state) => state.codexCategoryFilter);
   const setCategory = useUiStore((state) => state.setCodexCategoryFilter);
+  const pendingCodexTarget = useUiStore((state) => state.pendingCodexTarget);
+  const clearPendingCodexTarget = useUiStore(
+    (state) => state.clearPendingCodexTarget,
+  );
   const triggerTrashFly = useUiStore((state) => state.triggerTrashFly);
   const showToast = useUiStore((state) => state.showToast);
 
@@ -264,9 +270,30 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
   const [stSummary, setStSummary] = useState('');
   const [stNote, setStNote] = useState('');
 
-  const handleSwitchViewMode = (mode: 'split' | 'organizer' | 'tierlist') => {
+  const handleSwitchViewMode = (
+    mode: 'split' | 'organizer' | 'tierlist' | 'graph',
+  ) => {
     setCodexViewMode(mode);
   };
+
+  // 响应正文 [[词条]] 点击跳转或图谱节点跳转请求
+  useEffect(() => {
+    if (!pendingCodexTarget) return;
+    setCategory('all');
+    setStageFilter('all');
+    setQuery('');
+    setSelected({
+      kind: pendingCodexTarget.kind,
+      id: pendingCodexTarget.id,
+    });
+    setMobileShowDetail(true);
+    clearPendingCodexTarget();
+  }, [pendingCodexTarget, setCategory, clearPendingCodexTarget]);
+
+  const allWikiReferences = useMemo(
+    () => collectBookWikiReferences(chapters, entities, foreshadowings),
+    [chapters, entities, foreshadowings],
+  );
 
   // 计算每个阶段包含的要素数量 + 未归属阶段数量
   const stageStats = useMemo(() => {
@@ -732,6 +759,24 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
       showToast(err instanceof Error ? err.message : '上传图片失败');
     }
   };
+
+  if (viewMode === 'graph') {
+    return (
+      <CodexGraphView
+        onJumpToChapter={(chapterId) => {
+          void handleJumpChapter(chapterId);
+        }}
+        onInspectCodexItem={(kind, id) => {
+          setCategory('all');
+          setStageFilter('all');
+          setQuery('');
+          setSelected({ kind, id });
+          setMobileShowDetail(true);
+          handleSwitchViewMode('split');
+        }}
+      />
+    );
+  }
 
   if (viewMode === 'tierlist') {
     return (
@@ -1866,6 +1911,57 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
                     ))}
                   </div>
                 )}
+
+                {/* [[...]] 反向链接（Obsidian Backlinks） */}
+                {(() => {
+                  const backlinks = allWikiReferences.filter(
+                    (ref) =>
+                      ref.targetType === 'entity' &&
+                      ref.targetId === selectedEntity.id,
+                  );
+                  if (backlinks.length === 0) return null;
+                  return (
+                    <div
+                      className="mt-3 pt-3"
+                      style={{ borderTop: '1px dashed var(--border-subtle)' }}
+                    >
+                      <div
+                        className="mb-1.5 text-[11.5px] font-medium"
+                        style={{ color: 'var(--color-lore)' }}
+                      >
+                        [[双向引用]] 反向链接（{backlinks.length}）
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {backlinks.map((ref) => (
+                          <button
+                            key={`${ref.sourceType}-${ref.sourceId}`}
+                            type="button"
+                            onClick={() => {
+                              if (ref.sourceType === 'chapter') {
+                                void handleJumpChapter(ref.sourceId);
+                              } else {
+                                setSelected({
+                                  kind: 'entity',
+                                  id: ref.sourceId,
+                                });
+                              }
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-opacity hover:opacity-85"
+                            style={{
+                              backgroundColor: 'var(--color-lore-bg)',
+                              color: 'var(--color-lore)',
+                            }}
+                          >
+                            <span>
+                              {ref.sourceType === 'chapter' ? '章节 · ' : '设定 · '}
+                              {ref.sourceTitle}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </form>
           ) : selectedForeshadow ? (

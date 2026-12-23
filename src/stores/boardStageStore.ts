@@ -19,6 +19,8 @@ export interface StageEvolutionEntry {
   roleOverride?: string;
   /** 本阶段发生的变化说明 */
   note?: string;
+  /** 本阶段关联跳转的白板 ID 列表（可一键跳转到对应关系白板或灵感白板） */
+  linkedBoardIds?: string[];
 }
 
 export interface ResolvedStageEvolution {
@@ -51,6 +53,8 @@ interface BookStageData {
   itemStageEvolutions?: Record<string, Record<string, StageEvolutionEntry>>;
   /** 阶段与目录大纲章节的关联规划：stageChapterIds[stageId] = chapterId[] */
   stageChapterIds?: Record<string, string[]>;
+  /** 阶段与白板的双链关联：stageBoardIds[stageId] = boardId[] */
+  stageBoardIds?: Record<string, string[]>;
   /** 软删除的阶段（进入回收站，可无损还原阶段及成员归属） */
   deletedStages?: DeletedStageRecord[];
 }
@@ -171,6 +175,7 @@ function ensureBookEntry(
       itemStageNotes: {},
       itemStageEvolutions: {},
       stageChapterIds: {},
+      stageBoardIds: {},
       deletedStages: [],
     };
   }
@@ -189,6 +194,9 @@ function ensureBookEntry(
   }
   if (!entry.stageChapterIds) {
     entry.stageChapterIds = {};
+  }
+  if (!entry.stageBoardIds) {
+    entry.stageBoardIds = {};
   }
   if (!entry.deletedStages) {
     entry.deletedStages = [];
@@ -256,6 +264,17 @@ interface BoardStageState {
     bookId: string,
     chapterId: string,
     stageId: string | null,
+  ) => void;
+  toggleStageLinkedBoard: (
+    bookId: string,
+    stageId: string,
+    boardId: string,
+  ) => void;
+  toggleItemStageLinkedBoard: (
+    bookId: string,
+    itemKey: string,
+    stageId: string,
+    boardId: string,
   ) => void;
   hydrateFromSqlite: () => Promise<void>;
 
@@ -483,14 +502,24 @@ export const useBoardStageStore = create<BoardStageState>()(
             : (prev.roleOverride ?? '');
         const nextNote =
           patch.note !== undefined ? patch.note.trim() : (prev.note ?? '');
+        const nextBoards =
+          patch.linkedBoardIds !== undefined
+            ? Array.from(new Set(patch.linkedBoardIds.filter(Boolean)))
+            : (prev.linkedBoardIds ?? []);
 
-        if (!nextStatus && !nextRole && !nextNote) {
+        if (
+          !nextStatus &&
+          !nextRole &&
+          !nextNote &&
+          nextBoards.length === 0
+        ) {
           delete evoMap[itemKey]![stageId];
         } else {
           evoMap[itemKey]![stageId] = {
             ...(nextStatus ? { status: nextStatus } : {}),
             ...(nextRole ? { roleOverride: nextRole } : {}),
             ...(nextNote ? { note: nextNote } : {}),
+            ...(nextBoards.length > 0 ? { linkedBoardIds: nextBoards } : {}),
           };
         }
 
@@ -553,6 +582,50 @@ export const useBoardStageStore = create<BoardStageState>()(
           const list = map[stageId] ?? [];
           if (!list.includes(chapterId)) {
             map[stageId] = [...list, chapterId];
+          }
+        }
+      });
+      saveStageStorage(get().byBookId);
+    },
+
+    toggleStageLinkedBoard: (bookId, stageId, boardId) => {
+      set((draft) => {
+        const entry = ensureBookEntry(draft.byBookId, bookId);
+        const map = entry.stageBoardIds!;
+        const list = map[stageId] ?? [];
+        if (list.includes(boardId)) {
+          map[stageId] = list.filter((id) => id !== boardId);
+        } else {
+          map[stageId] = [...list, boardId];
+        }
+      });
+      saveStageStorage(get().byBookId);
+    },
+
+    toggleItemStageLinkedBoard: (bookId, itemKey, stageId, boardId) => {
+      set((draft) => {
+        const entry = ensureBookEntry(draft.byBookId, bookId);
+        const evoMap = entry.itemStageEvolutions!;
+        if (!evoMap[itemKey]) evoMap[itemKey] = {};
+        const prev = evoMap[itemKey]![stageId] ?? {};
+        const prevList = prev.linkedBoardIds ?? [];
+        const nextList = prevList.includes(boardId)
+          ? prevList.filter((id) => id !== boardId)
+          : [...prevList, boardId];
+        if (
+          !prev.status &&
+          !prev.roleOverride &&
+          !prev.note &&
+          nextList.length === 0
+        ) {
+          delete evoMap[itemKey]![stageId];
+        } else {
+          evoMap[itemKey]![stageId] = {
+            ...prev,
+            ...(nextList.length > 0 ? { linkedBoardIds: nextList } : {}),
+          };
+          if (nextList.length === 0) {
+            delete evoMap[itemKey]![stageId]!.linkedBoardIds;
           }
         }
       });

@@ -319,6 +319,10 @@ function WhiteboardCanvas() {
   const refreshTrash = useBookStore((state) => state.refreshTrash);
 
   const openDrawerAndFocus = useUiStore((state) => state.openDrawerAndFocus);
+  const pendingBoardFocus = useUiStore((state) => state.pendingBoardFocus);
+  const clearPendingBoardFocus = useUiStore(
+    (state) => state.clearPendingBoardFocus,
+  );
   const triggerTrashFly = useUiStore((state) => state.triggerTrashFly);
   const showToast = useUiStore((state) => state.showToast);
 
@@ -349,6 +353,7 @@ function WhiteboardCanvas() {
 
   // 多白板与双链关系状态（多白板列表已复用左侧边栏）
   const multiBoardsByBook = useMultiBoardStore((s) => s.byBookId);
+  const setActiveBoard = useMultiBoardStore((s) => s.setActiveBoard);
   const setBoardItems = useMultiBoardStore((s) => s.setBoardItems);
   const addBoardItem = useMultiBoardStore((s) => s.addBoardItem);
   const removeBoardItem = useMultiBoardStore((s) => s.removeBoardItem);
@@ -412,6 +417,48 @@ function WhiteboardCanvas() {
 
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
+
+  // 响应从设定集/阶段演变/谱系图谱发来的「跳转到指定白板并定位卡片」请求
+  useEffect(() => {
+    if (!pendingBoardFocus || !book) return;
+    const targetBoard = bookBoards.find(
+      (b) => b.id === pendingBoardFocus.boardId,
+    );
+    if (targetBoard && targetBoard.id !== activeBoardId) {
+      setActiveBoard(book.id, targetBoard.id);
+    }
+    if (pendingBoardFocus.entityId) {
+      setFilter('all');
+      setScopeKey('all');
+      const targetNode = boardNodes.find(
+        (bn) =>
+          bn.refType === 'entity' && bn.refId === pendingBoardFocus.entityId,
+      );
+      if (targetNode) {
+        setFocusedNodeId(targetNode.id);
+        setSelectedNodeIds([targetNode.id]);
+        setTimeout(() => {
+          void fitView({
+            nodes: [{ id: targetNode.id }],
+            padding: 0.9,
+            maxZoom: 1.05,
+            duration: fitDuration,
+          });
+        }, 120);
+      }
+    }
+    clearPendingBoardFocus();
+  }, [
+    pendingBoardFocus,
+    book,
+    bookBoards,
+    activeBoardId,
+    setActiveBoard,
+    boardNodes,
+    fitView,
+    fitDuration,
+    clearPendingBoardFocus,
+  ]);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;

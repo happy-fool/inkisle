@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Settings,
   Sparkles,
   Trash2,
   Type,
@@ -77,6 +78,10 @@ export function TopNav({ onManualSave, onEnterMiniMode }: TopNavProps) {
   const setTrashModalOpen = useUiStore((state) => state.setTrashModalOpen);
   const setAiModalOpen = useUiStore((state) => state.setAiModalOpen);
   const setAboutModalOpen = useUiStore((state) => state.setAboutModalOpen);
+  const setSettingsModalOpen = useUiStore(
+    (state) => state.setSettingsModalOpen,
+  );
+  const toolbarVisibility = useUiStore((state) => state.toolbarVisibility);
   const trashPulseNonce = useUiStore((state) => state.trashPulseNonce);
   const showToast = useUiStore((state) => state.showToast);
 
@@ -204,9 +209,11 @@ export function TopNav({ onManualSave, onEnterMiniMode }: TopNavProps) {
         </motion.button>
 
         {/* 平板/桌面端：完整本地保存状态与 SSD 护盘策略切换 */}
-        <div className="hidden md:inline-flex">
-          <SavePolicyPopover onManualSave={onManualSave} />
-        </div>
+        {toolbarVisibility.savePolicy ? (
+          <div className="hidden md:inline-flex">
+            <SavePolicyPopover onManualSave={onManualSave} />
+          </div>
+        ) : null}
       </div>
 
       {/* 中央：桌面端弹簧滑动方角分段五态切换器（写作 / 大纲 / 设定 / 白板 / 地图） */}
@@ -255,179 +262,208 @@ export function TopNav({ onManualSave, onEnterMiniMode }: TopNavProps) {
       {/* 右侧工具区 */}
       <div className="flex shrink-0 items-center gap-1">
         {/* 字数进度圆环 */}
-        <div
-          className="hidden items-center gap-1.5 rounded-[10px] py-[4px] pr-2.5 pl-2 text-[11px] 2xl:inline-flex"
-          style={{
-            backgroundColor: 'var(--bg-subtle)',
-            color: 'var(--text-muted)',
-          }}
-          title={`本章 ${chapterWords} 字 / 每日目标 ${goalWords} 字 · 全书共 ${totalWords} 字`}
-        >
-          <svg width="19" height="19" viewBox="0 0 24 24" className="shrink-0">
-            <circle
-              cx="12"
-              cy="12"
-              r={RING_RADIUS}
-              fill="none"
-              stroke="var(--border-strong)"
-              strokeWidth="2.5"
-            />
-            <motion.circle
-              cx="12"
-              cy="12"
-              r={RING_RADIUS}
-              fill="none"
-              stroke={
-                progressRatio >= 1 ? 'var(--color-fs)' : 'var(--color-loc)'
-              }
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={RING_CIRCUMFERENCE}
-              initial={false}
-              animate={{ strokeDashoffset }}
-              transition={{ type: 'spring', stiffness: 180, damping: 24 }}
-              transform="rotate(-90 12 12)"
-            />
-          </svg>
-          <span
-            className="tabular-nums"
-            style={{ color: 'var(--text-secondary)', fontWeight: 500 }}
+        {toolbarVisibility.wordProgress ? (
+          <div
+            className="hidden items-center gap-1.5 rounded-[10px] py-[4px] pr-2.5 pl-2 text-[11px] 2xl:inline-flex"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--text-muted)',
+            }}
+            title={`本章 ${chapterWords} 字 / 每日目标 ${goalWords} 字 · 全书共 ${totalWords} 字`}
           >
-            {chapterWords} 字
-          </span>
-        </div>
+            <svg width="19" height="19" viewBox="0 0 24 24" className="shrink-0">
+              <circle
+                cx="12"
+                cy="12"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="var(--border-strong)"
+                strokeWidth="2.5"
+              />
+              <motion.circle
+                cx="12"
+                cy="12"
+                r={RING_RADIUS}
+                fill="none"
+                stroke={
+                  progressRatio >= 1 ? 'var(--color-fs)' : 'var(--color-loc)'
+                }
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                initial={false}
+                animate={{ strokeDashoffset }}
+                transition={{ type: 'spring', stiffness: 180, damping: 24 }}
+                transform="rotate(-90 12 12)"
+              />
+            </svg>
+            <span
+              className="tabular-nums"
+              style={{ color: 'var(--text-secondary)', fontWeight: 500 }}
+            >
+              {chapterWords} 字
+            </span>
+          </div>
+        ) : null}
 
         {/* 全文搜索替换（平板/桌面直显，手机端收纳于更多菜单） */}
-        <NavIconTooltip label="全文检索替换" shortcut="Ctrl+F">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setSearchModalOpen(true)}
-            aria-label="全文检索与替换"
-            className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
-            style={{
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Search className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
-          </motion.button>
-        </NavIconTooltip>
+        {toolbarVisibility.search ? (
+          <NavIconTooltip label="全文检索替换" shortcut="Ctrl+F">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setSearchModalOpen(true)}
+              aria-label="全文检索与替换"
+              className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
+              style={{
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Search className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
         {/* AI 灵感工坊入口（平板/桌面直显，手机端收纳于更多菜单） */}
-        <NavIconTooltip label="AI 灵感工坊（起名 · 大纲 · 续写 · 底图）">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setAiModalOpen(true, 'naming')}
-            aria-label="打开 AI 灵感工坊"
-            className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--color-lore-bg)] md:inline-flex"
-            style={{
-              color: 'var(--color-lore)',
-            }}
-          >
-            <Sparkles className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
-          </motion.button>
-        </NavIconTooltip>
+        {toolbarVisibility.ai ? (
+          <NavIconTooltip label="AI 灵感工坊（起名 · 大纲 · 续写 · 底图）">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setAiModalOpen(true, 'naming')}
+              aria-label="打开 AI 灵感工坊"
+              className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--color-lore-bg)] md:inline-flex"
+              style={{
+                color: 'var(--color-lore)',
+              }}
+            >
+              <Sparkles className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
         {/* 沉浸白噪音氛围（平板/桌面） */}
-        <AmbientSoundPopover />
+        {toolbarVisibility.ambient ? <AmbientSoundPopover /> : null}
 
         {/* 排版与界面预设设置（平板/桌面直显，手机端由更多菜单唤起） */}
-        <TypographyPopover
-          externalOpen={mobileTypoOpen}
-          onExternalClose={() => setMobileTypoOpen(false)}
-        />
+        {toolbarVisibility.typography || mobileTypoOpen ? (
+          <TypographyPopover
+            externalOpen={mobileTypoOpen}
+            onExternalClose={() => setMobileTypoOpen(false)}
+          />
+        ) : null}
 
         {/* 8 款主题画廊弹窗入口（平板/桌面直显） */}
-        <NavIconTooltip label={`文艺主题 · ${currentThemeOpt.label}`}>
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setThemeModalOpen(true)}
-            aria-label={`切换文艺主题（当前：${currentThemeOpt.label}）`}
-            className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
-            style={{
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Palette className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
-            <span
-              className="absolute right-[5px] bottom-[5px] h-[7px] w-[7px] rounded-full"
+        {toolbarVisibility.theme ? (
+          <NavIconTooltip label={`文艺主题 · ${currentThemeOpt.label}`}>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setThemeModalOpen(true)}
+              aria-label={`切换文艺主题（当前：${currentThemeOpt.label}）`}
+              className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
               style={{
-                backgroundColor: currentThemeOpt.swatchColor,
-                border: `1.5px solid ${currentThemeOpt.swatchBorder}`,
+                color: 'var(--text-secondary)',
               }}
-            />
-          </motion.button>
-        </NavIconTooltip>
+            >
+              <Palette className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+              <span
+                className="absolute right-[5px] bottom-[5px] h-[7px] w-[7px] rounded-full"
+                style={{
+                  backgroundColor: currentThemeOpt.swatchColor,
+                  border: `1.5px solid ${currentThemeOpt.swatchBorder}`,
+                }}
+              />
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
         {/* 分组分隔线：视图工具 | 数据 */}
-        <span
-          aria-hidden="true"
-          className="mx-0.5 hidden h-4 w-px md:inline-block"
-          style={{ backgroundColor: 'var(--border-strong)', opacity: 0.7 }}
-        />
+        {(toolbarVisibility.search ||
+          toolbarVisibility.ai ||
+          toolbarVisibility.ambient ||
+          toolbarVisibility.typography ||
+          toolbarVisibility.theme) &&
+        (toolbarVisibility.sync ||
+          toolbarVisibility.export ||
+          toolbarVisibility.trash ||
+          toolbarVisibility.about) ? (
+          <span
+            aria-hidden="true"
+            className="mx-0.5 hidden h-4 w-px md:inline-block"
+            style={{ backgroundColor: 'var(--border-strong)', opacity: 0.7 }}
+          />
+        ) : null}
 
         {/* 局域网同步入口（手机/平板/电脑核心直达按钮，含扫码配对） */}
-        <NavIconTooltip
-          label={
-            hasPendingSync
-              ? '有待确认的同步内容对比（点击核对并合并）'
-              : syncPairedCount > 0 || syncBrowserPeers > 1
-                ? `局域网同步（已连 ${Math.max(syncPairedCount, syncBrowserPeers - 1)} 台）`
-                : '局域网同步与扫码配对'
-          }
-        >
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setSyncModalOpen(true)}
-            aria-label="局域网自动同步"
-            className="relative inline-flex h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:h-[34px] md:w-[34px]"
-            style={{
-              color: hasPendingSync
-                ? 'var(--color-fs)'
-                : syncActive
-                  ? 'var(--color-loc)'
-                  : 'var(--text-secondary)',
-              backgroundColor: hasPendingSync
-                ? 'var(--color-fs-bg)'
-                : 'transparent',
-            }}
+        {toolbarVisibility.sync ? (
+          <NavIconTooltip
+            label={
+              hasPendingSync
+                ? '有待确认的同步内容对比（点击核对并合并）'
+                : syncPairedCount > 0 || syncBrowserPeers > 1
+                  ? `局域网同步（已连 ${Math.max(syncPairedCount, syncBrowserPeers - 1)} 台）`
+                  : '局域网同步与扫码配对'
+            }
           >
-            <RefreshCw className="h-[16px] w-[16px] md:h-[15px] md:w-[15px]" strokeWidth={1.85} />
-            <span
-              className="breath-dot absolute top-[6px] right-[6px]"
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setSyncModalOpen(true)}
+              aria-label="局域网自动同步"
+              className="relative inline-flex h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:h-[34px] md:w-[34px]"
               style={{
-                width: hasPendingSync ? '7px' : '5.5px',
-                height: hasPendingSync ? '7px' : '5.5px',
-                backgroundColor: hasPendingSync ? 'var(--color-fs)' : undefined,
-                opacity: hasPendingSync || syncActive ? 1 : 0.35,
+                color: hasPendingSync
+                  ? 'var(--color-fs)'
+                  : syncActive
+                    ? 'var(--color-loc)'
+                    : 'var(--text-secondary)',
+                backgroundColor: hasPendingSync
+                  ? 'var(--color-fs-bg)'
+                  : 'transparent',
               }}
-            />
-          </motion.button>
-        </NavIconTooltip>
+            >
+              <RefreshCw
+                className="h-[16px] w-[16px] md:h-[15px] md:w-[15px]"
+                strokeWidth={1.85}
+              />
+              <span
+                className="breath-dot absolute top-[6px] right-[6px]"
+                style={{
+                  width: hasPendingSync ? '7px' : '5.5px',
+                  height: hasPendingSync ? '7px' : '5.5px',
+                  backgroundColor: hasPendingSync
+                    ? 'var(--color-fs)'
+                    : undefined,
+                  opacity: hasPendingSync || syncActive ? 1 : 0.35,
+                }}
+              />
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
         {/* 导入与导出合一入口（平板/桌面直显） */}
-        <NavIconTooltip label="导入与多格式导出">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setExportModalOpen(true, 'export')}
-            aria-label="导入与多格式导出"
-            className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
-            style={{
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <ArrowUpDown className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
-          </motion.button>
-        </NavIconTooltip>
+        {toolbarVisibility.export ? (
+          <NavIconTooltip label="导入与多格式导出">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setExportModalOpen(true, 'export')}
+              aria-label="导入与多格式导出"
+              className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
+              style={{
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <ArrowUpDown className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
         {/* 手机端更多工具溢出菜单（收纳保存、排版字号、主题、搜索、AI、回收站、导入导出，顶栏极简不拥挤） */}
         <div ref={mobileMenuRef} className="relative md:hidden">
@@ -503,6 +539,11 @@ export function TopNav({ onManualSave, onEnterMiniMode }: TopNavProps) {
                   Icon: Info,
                   onClick: () => setAboutModalOpen(true),
                 },
+                {
+                  label: '分级设置中心',
+                  Icon: Settings,
+                  onClick: () => setSettingsModalOpen(true, 'toolbar'),
+                },
               ].map(({ label, Icon, onClick }) => (
                 <button
                   key={label}
@@ -526,84 +567,88 @@ export function TopNav({ onManualSave, onEnterMiniMode }: TopNavProps) {
         </div>
 
         {/* 回收站入口（平板/桌面直显） */}
-        <NavIconTooltip
-          label={
-            trashItems.length > 0
-              ? `回收站（${trashItems.length} 项可还原）`
-              : '回收站'
-          }
-        >
-          <motion.button
-            key={trashPulseNonce ? `trash-${trashPulseNonce}` : 'trash-btn'}
-            data-inkisle-trash-btn="1"
-            type="button"
-            initial={trashPulseNonce ? { scale: 1.24 } : false}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 440, damping: 20 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setTrashModalOpen(true)}
-            aria-label="回收站"
-            className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
-            style={{
-              color:
-                trashItems.length > 0
-                  ? 'var(--text-primary)'
-                  : 'var(--text-secondary)',
-            }}
+        {toolbarVisibility.trash ? (
+          <NavIconTooltip
+            label={
+              trashItems.length > 0
+                ? `回收站（${trashItems.length} 项可还原）`
+                : '回收站'
+            }
           >
-            <Trash2 className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
-            {trashItems.length > 0 ? (
-              <span
-                className="absolute top-[2px] right-[2px] inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums"
-                style={{
-                  backgroundColor: 'var(--color-fs)',
-                  color: 'var(--bg-surface)',
-                }}
-              >
-                {trashItems.length > 99 ? '99+' : trashItems.length}
-              </span>
-            ) : null}
-          </motion.button>
-        </NavIconTooltip>
+            <motion.button
+              key={trashPulseNonce ? `trash-${trashPulseNonce}` : 'trash-btn'}
+              data-inkisle-trash-btn="1"
+              type="button"
+              initial={trashPulseNonce ? { scale: 1.24 } : false}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 20 }}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setTrashModalOpen(true)}
+              aria-label="回收站"
+              className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
+              style={{
+                color:
+                  trashItems.length > 0
+                    ? 'var(--text-primary)'
+                    : 'var(--text-secondary)',
+              }}
+            >
+              <Trash2 className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+              {trashItems.length > 0 ? (
+                <span
+                  className="absolute top-[2px] right-[2px] inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--color-fs)',
+                    color: 'var(--bg-surface)',
+                  }}
+                >
+                  {trashItems.length > 99 ? '99+' : trashItems.length}
+                </span>
+              ) : null}
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
-        {/* 关于与自动更新入口（平板/桌面直显，有新版本时亮起提示圆点） */}
-        <NavIconTooltip
-          label={
-            hasNewUpdate
-              ? `发现新版本 v${latestVersion}（点击查看并更新）`
-              : `关于墨屿 · v${currentVersion}`
-          }
-        >
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setAboutModalOpen(true)}
-            aria-label="关于墨屿与检查更新"
-            className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
-            style={{
-              color: hasNewUpdate
-                ? 'var(--color-fs)'
-                : 'var(--text-secondary)',
-              backgroundColor: hasNewUpdate
-                ? 'var(--color-fs-bg)'
-                : 'transparent',
-            }}
+        {/* 关于与自动更新入口（平板/桌面可配置显隐） */}
+        {toolbarVisibility.about ? (
+          <NavIconTooltip
+            label={
+              hasNewUpdate
+                ? `发现新版本 v${latestVersion}（点击查看并更新）`
+                : `关于墨屿 · v${currentVersion}`
+            }
           >
-            <Info className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
-            {hasNewUpdate ? (
-              <span
-                className="breath-dot absolute top-[5px] right-[5px]"
-                style={{
-                  width: '6.5px',
-                  height: '6.5px',
-                  backgroundColor: 'var(--color-fs)',
-                }}
-              />
-            ) : null}
-          </motion.button>
-        </NavIconTooltip>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => setAboutModalOpen(true)}
+              aria-label="关于墨屿与检查更新"
+              className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
+              style={{
+                color: hasNewUpdate
+                  ? 'var(--color-fs)'
+                  : 'var(--text-secondary)',
+                backgroundColor: hasNewUpdate
+                  ? 'var(--color-fs-bg)'
+                  : 'transparent',
+              }}
+            >
+              <Info className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+              {hasNewUpdate ? (
+                <span
+                  className="breath-dot absolute top-[5px] right-[5px]"
+                  style={{
+                    width: '6.5px',
+                    height: '6.5px',
+                    backgroundColor: 'var(--color-fs)',
+                  }}
+                />
+              ) : null}
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
 
         {/* 分组分隔线：数据 | 布局 */}
         <span
@@ -612,98 +657,144 @@ export function TopNav({ onManualSave, onEnterMiniMode }: TopNavProps) {
           style={{ backgroundColor: 'var(--border-strong)', opacity: 0.7 }}
         />
 
-        {/* 极简小窗专注写作入口 */}
+        {/* 分级设置中心（常驻顶栏，可随时调整按钮显隐与全部设置） */}
         <NavIconTooltip
-          label="极简小窗写作（置顶悬浮 · 专注码字）"
-          shortcut="Ctrl+Shift+M"
+          label={
+            hasNewUpdate && !toolbarVisibility.about
+              ? `墨屿设置中心（发现新版本 v${latestVersion}）`
+              : '墨屿设置中心（分级设置与顶栏按钮显隐）'
+          }
+          shortcut="Ctrl+,"
         >
           <motion.button
             type="button"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.93 }}
-            onClick={onEnterMiniMode}
-            aria-label="进入极简小窗专注写作"
-            className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
+            onClick={() => setSettingsModalOpen(true, 'toolbar')}
+            aria-label="打开墨屿设置中心"
+            className="relative hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
             style={{
-              color: 'var(--text-secondary)',
+              color:
+                hasNewUpdate && !toolbarVisibility.about
+                  ? 'var(--color-fs)'
+                  : 'var(--text-secondary)',
             }}
           >
-            <PictureInPicture2 className="h-[15px] w-[15px]" strokeWidth={1.85} />
-          </motion.button>
-        </NavIconTooltip>
-
-        {/* 专注模式切换 */}
-        <NavIconTooltip
-          label={focusMode ? '退出专注模式' : '专注写作模式'}
-          shortcut={focusMode ? 'Esc' : 'Ctrl+Shift+F'}
-        >
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => {
-              const next = !focusMode;
-              toggleFocusMode(next);
-              showToast(
-                next
-                  ? '已进入专注写作模式（按 Esc 退出并恢复两侧栏）'
-                  : '已退出专注模式，两侧栏已自动恢复',
-              );
-            }}
-            aria-label={focusMode ? '退出专注模式' : '进入专注写作模式'}
-            className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors md:inline-flex"
-            style={{
-              color: focusMode
-                ? 'var(--text-primary)'
-                : 'var(--text-secondary)',
-              backgroundColor: focusMode ? 'var(--bg-subtle)' : 'transparent',
-            }}
-          >
-            {focusMode ? (
-              <Minimize2 className="h-[15px] w-[15px]" strokeWidth={1.8} />
-            ) : (
-              <Maximize2 className="h-[15px] w-[15px]" strokeWidth={1.8} />
-            )}
-          </motion.button>
-        </NavIconTooltip>
-
-        {/* 右侧本章关联提醒抽屉按钮（手机端仅在写作模式显示，保持顶栏极致清爽） */}
-        <NavIconTooltip
-          label={rightDrawerOpen ? '收起关联抽屉' : '本章关联提醒'}
-          align="right"
-        >
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => toggleRightDrawer()}
-            aria-label={
-              rightDrawerOpen ? '收起关联提醒抽屉' : '展开本章关联提醒抽屉'
-            }
-            className={`relative h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-[10px] transition-colors md:inline-flex md:h-[34px] md:w-[34px] ${
-              activeMode === 'write' ? 'inline-flex' : 'hidden'
-            }`}
-            style={{
-              color: rightDrawerOpen
-                ? 'var(--text-primary)'
-                : 'var(--text-secondary)',
-              backgroundColor: rightDrawerOpen
-                ? 'var(--bg-subtle)'
-                : 'transparent',
-            }}
-          >
-            <BookOpen className="h-[16px] w-[16px]" strokeWidth={1.8} />
-            {unresolvedFsCount > 0 ? (
+            <Settings className="h-[15.5px] w-[15.5px]" strokeWidth={1.85} />
+            {hasNewUpdate && !toolbarVisibility.about ? (
               <span
-                className="absolute top-[6px] right-[6px] h-[7px] w-[7px] rounded-full"
+                className="breath-dot absolute top-[5px] right-[5px]"
                 style={{
+                  width: '6px',
+                  height: '6px',
                   backgroundColor: 'var(--color-fs)',
-                  border: '1.5px solid var(--bg-surface)',
                 }}
               />
             ) : null}
           </motion.button>
         </NavIconTooltip>
+
+        {/* 极简小窗专注写作入口 */}
+        {toolbarVisibility.miniMode ? (
+          <NavIconTooltip
+            label="极简小窗写作（置顶悬浮 · 专注码字）"
+            shortcut="Ctrl+Shift+M"
+          >
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={onEnterMiniMode}
+              aria-label="进入极简小窗专注写作"
+              className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors hover:bg-[var(--bg-subtle)] md:inline-flex"
+              style={{
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <PictureInPicture2
+                className="h-[15px] w-[15px]"
+                strokeWidth={1.85}
+              />
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
+
+        {/* 专注模式切换 */}
+        {toolbarVisibility.focusMode ? (
+          <NavIconTooltip
+            label={focusMode ? '退出专注模式' : '专注写作模式'}
+            shortcut={focusMode ? 'Esc' : 'Ctrl+Shift+F'}
+          >
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => {
+                const next = !focusMode;
+                toggleFocusMode(next);
+                showToast(
+                  next
+                    ? '已进入专注写作模式（按 Esc 退出并恢复两侧栏）'
+                    : '已退出专注模式，两侧栏已自动恢复',
+                );
+              }}
+              aria-label={focusMode ? '退出专注模式' : '进入专注写作模式'}
+              className="hidden h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[10px] transition-colors md:inline-flex"
+              style={{
+                color: focusMode
+                  ? 'var(--text-primary)'
+                  : 'var(--text-secondary)',
+                backgroundColor: focusMode ? 'var(--bg-subtle)' : 'transparent',
+              }}
+            >
+              {focusMode ? (
+                <Minimize2 className="h-[15px] w-[15px]" strokeWidth={1.8} />
+              ) : (
+                <Maximize2 className="h-[15px] w-[15px]" strokeWidth={1.8} />
+              )}
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
+
+        {/* 右侧本章关联提醒抽屉按钮（手机端仅在写作模式显示，保持顶栏极致清爽） */}
+        {toolbarVisibility.rightDrawer ? (
+          <NavIconTooltip
+            label={rightDrawerOpen ? '收起关联抽屉' : '本章关联提醒'}
+            align="right"
+          >
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => toggleRightDrawer()}
+              aria-label={
+                rightDrawerOpen ? '收起关联提醒抽屉' : '展开本章关联提醒抽屉'
+              }
+              className={`relative h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-[10px] transition-colors md:inline-flex md:h-[34px] md:w-[34px] ${
+                activeMode === 'write' ? 'inline-flex' : 'hidden'
+              }`}
+              style={{
+                color: rightDrawerOpen
+                  ? 'var(--text-primary)'
+                  : 'var(--text-secondary)',
+                backgroundColor: rightDrawerOpen
+                  ? 'var(--bg-subtle)'
+                  : 'transparent',
+              }}
+            >
+              <BookOpen className="h-[16px] w-[16px]" strokeWidth={1.8} />
+              {unresolvedFsCount > 0 ? (
+                <span
+                  className="absolute top-[6px] right-[6px] h-[7px] w-[7px] rounded-full"
+                  style={{
+                    backgroundColor: 'var(--color-fs)',
+                    border: '1.5px solid var(--bg-surface)',
+                  }}
+                />
+              ) : null}
+            </motion.button>
+          </NavIconTooltip>
+        ) : null}
       </div>
     </motion.header>
   );

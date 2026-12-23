@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -12,6 +13,7 @@ import {
   Globe,
   GripVertical,
   Inbox,
+  LayoutGrid,
   MapPin,
   Pencil,
   Plus,
@@ -25,8 +27,12 @@ import { InkEmptyIllustration } from '@/app/InkEmptyIllustration';
 import { StageChapterLinkModal } from '@/features/codex/StageChapterLinkModal';
 import {
   makeStageItemKey,
+  useBoardStageStore,
   type StoryStage,
 } from '@/stores/boardStageStore';
+import { useBookStore } from '@/stores/bookStore';
+import { DEFAULT_BOARD, useMultiBoardStore } from '@/stores/multiBoardStore';
+import { useUiStore } from '@/stores/uiStore';
 import type { Chapter, Entity, EntityKind, Foreshadowing } from '@/types/schema';
 
 interface OrganizerItem {
@@ -132,8 +138,36 @@ export function StageOrganizerDesk({
   const [chapterPickerStageId, setChapterPickerStageId] = useState<
     string | null
   >(null);
+  const [boardPickerStageId, setBoardPickerStageId] = useState<string | null>(
+    null,
+  );
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+
+  const activeBookId = useBookStore((s) => s.book?.id ?? null);
+  const stageStoreByBook = useBoardStageStore((s) => s.byBookId);
+  const toggleStageLinkedBoard = useBoardStageStore(
+    (s) => s.toggleStageLinkedBoard,
+  );
+  const multiBoardByBook = useMultiBoardStore((s) => s.byBookId);
+  const jumpToWhiteboard = useUiStore((s) => s.jumpToWhiteboard);
+  const showToast = useUiStore((s) => s.showToast);
+
+  const bookBoards = useMemo(
+    () =>
+      activeBookId
+        ? (multiBoardByBook[activeBookId]?.boards ?? [DEFAULT_BOARD])
+        : [DEFAULT_BOARD],
+    [activeBookId, multiBoardByBook],
+  );
+  const boardById = useMemo(
+    () => new Map(bookBoards.map((b) => [b.id, b])),
+    [bookBoards],
+  );
+  const stageBoardIdsMap = useMemo(
+    () => (activeBookId ? stageStoreByBook[activeBookId]?.stageBoardIds : undefined) ?? {},
+    [activeBookId, stageStoreByBook],
+  );
   const dragRef = useRef<PointerDragState | null>(null);
   const dropStageRef = useRef<string | null>(null);
   const dropInboxRef = useRef<boolean>(false);
@@ -954,6 +988,132 @@ export function StageOrganizerDesk({
                                 </span>
                               )}
                             </div>
+
+                            {/* 阶段关联白板（可一键跳转到对应关系白板/灵感看板） */}
+                            {activeBookId ? (
+                              <div
+                                className="mb-2.5 flex flex-col gap-1.5 rounded-[11px] px-2.5 py-2"
+                                style={{
+                                  backgroundColor: 'var(--bg-base)',
+                                  border: '1px solid var(--border-subtle)',
+                                }}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium"
+                                    style={{ color: 'var(--text-secondary)' }}
+                                  >
+                                    <LayoutGrid
+                                      className="h-3 w-3"
+                                      style={{ color: 'var(--color-lore)' }}
+                                    />
+                                    关联白板（
+                                    {(stageBoardIdsMap[stage.id] ?? []).filter(
+                                      (bid) => boardById.has(bid),
+                                    ).length}
+                                    ）
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setBoardPickerStageId((prev) =>
+                                        prev === stage.id ? null : stage.id,
+                                      )
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-2 py-0.5 text-[10.5px] font-medium hover:bg-[var(--bg-subtle)]"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      border: '1px solid var(--border-subtle)',
+                                      color: 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    <Plus className="h-2.5 w-2.5" />
+                                    关联白板
+                                  </button>
+                                </div>
+
+                                {(stageBoardIdsMap[stage.id] ?? []).filter(
+                                  (bid) => boardById.has(bid),
+                                ).length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {(stageBoardIdsMap[stage.id] ?? []).map(
+                                      (bid) => {
+                                        const b = boardById.get(bid);
+                                        if (!b) return null;
+                                        return (
+                                          <button
+                                            key={bid}
+                                            type="button"
+                                            onClick={() => {
+                                              jumpToWhiteboard(bid);
+                                              showToast(
+                                                `已跳转至白板「${b.name}」`,
+                                              );
+                                            }}
+                                            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85"
+                                            style={{
+                                              backgroundColor:
+                                                'var(--color-lore-bg)',
+                                              color: 'var(--color-lore)',
+                                            }}
+                                          >
+                                            <span>{b.name}</span>
+                                            <ArrowUpRight className="h-3 w-3" />
+                                          </button>
+                                        );
+                                      },
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span
+                                    className="text-[10.5px]"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    绑定本阶段对应的关系白板或灵感看板，点击即可一键跳转
+                                  </span>
+                                )}
+
+                                {boardPickerStageId === stage.id ? (
+                                  <div className="flex flex-wrap gap-1.5 pt-1">
+                                    {bookBoards.map((b) => {
+                                      const linked = (
+                                        stageBoardIdsMap[stage.id] ?? []
+                                      ).includes(b.id);
+                                      return (
+                                        <button
+                                          key={b.id}
+                                          type="button"
+                                          onClick={() =>
+                                            toggleStageLinkedBoard(
+                                              activeBookId,
+                                              stage.id,
+                                              b.id,
+                                            )
+                                          }
+                                          className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                                          style={{
+                                            backgroundColor: linked
+                                              ? 'var(--color-lore-bg)'
+                                              : 'var(--bg-surface)',
+                                            color: linked
+                                              ? 'var(--color-lore)'
+                                              : 'var(--text-secondary)',
+                                            border: `1px solid ${
+                                              linked
+                                                ? 'var(--color-lore)'
+                                                : 'var(--border-subtle)'
+                                            }`,
+                                          }}
+                                        >
+                                          {linked ? '✓ ' : '+ '}
+                                          {b.name}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
 
                             {isDropTarget && dragState?.active ? (
                               <motion.div

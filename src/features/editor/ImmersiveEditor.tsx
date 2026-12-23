@@ -15,15 +15,28 @@ import {
 import { EntityMention } from '@/features/editor/extensions/EntityMention';
 import { ForeshadowMark } from '@/features/editor/extensions/ForeshadowMark';
 import {
+  WikiLink,
+  type WikiLinkTargetType,
+} from '@/features/editor/extensions/WikiLink';
+import {
   MentionPopup,
   type MentionPopupState,
 } from '@/features/editor/MentionPopup';
+import {
+  WikiLinkPopup,
+  type WikiLinkPopupState,
+} from '@/features/editor/WikiLinkPopup';
 import { MicroOutlineCard } from '@/features/editor/MicroOutlineCard';
 import {
   SelectionForeshadowBubble,
   type SelectionBubblePosition,
 } from '@/features/editor/SelectionForeshadowBubble';
 import { createId } from '@/lib/device';
+import {
+  buildWikiLinkCandidates,
+  resolveWikiLinkTerm,
+  type WikiLinkCandidate,
+} from '@/lib/wikiLinks';
 import { countTipTapWords } from '@/lib/wordCount';
 import { useBookStore } from '@/stores/bookStore';
 import {
@@ -39,6 +52,8 @@ interface ImmersiveEditorProps {
 
 const LOCAL_SYNC_DEBOUNCE_MS = 260;
 const MENTION_TRIGGER_REGEX = /(?:^|[\s，。！？、；：“”‘’（）()「」])([@#])([^\s@#]{0,16})$/;
+const WIKI_TRIGGER_REGEX = /\[\[([^\[\]\n]{0,24})$/;
+const WIKI_CLOSED_REGEX = /\[\[([^\[\]\n]{1,32})\]\]$/;
 
 const HIGHLIGHT_STYLE_OPTIONS: ReadonlyArray<{
   id: InlineHighlightStyle;
@@ -84,8 +99,10 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
   const createForeshadowing = useBookStore(
     (state) => state.createForeshadowing,
   );
+  const setActiveChapter = useBookStore((state) => state.setActiveChapter);
 
   const openDrawerAndFocus = useUiStore((state) => state.openDrawerAndFocus);
+  const jumpToCodexItem = useUiStore((state) => state.jumpToCodexItem);
   const pendingEditorLocate = useUiStore((state) => state.pendingEditorLocate);
   const clearEditorLocate = useUiStore((state) => state.clearEditorLocate);
   const typewriterMode = useUiStore((state) => state.typewriterMode);
@@ -119,6 +136,8 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
   const [mentionState, setMentionState] = useState<MentionPopupState | null>(
     null,
   );
+  const [wikiLinkState, setWikiLinkState] =
+    useState<WikiLinkPopupState | null>(null);
   const [contextMenu, setContextMenu] =
     useState<EditorContextMenuState | null>(null);
 
@@ -133,7 +152,10 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
   const savePolicyIdRef = useRef(savePolicyId);
   const highlightMenuRef = useRef<HTMLDivElement | null>(null);
   const entitiesRef = useRef<Entity[]>(entities);
+  const chaptersRef = useRef(chapters);
+  const foreshadowingsRef = useRef(foreshadowings);
   const mentionStateRef = useRef<MentionPopupState | null>(mentionState);
+  const wikiLinkStateRef = useRef<WikiLinkPopupState | null>(wikiLinkState);
   const editorRef = useRef<Editor | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const typewriterModeRef = useRef<boolean>(typewriterMode);
@@ -142,7 +164,10 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
   activeChapterIdRef.current = activeChapterId;
   savePolicyIdRef.current = savePolicyId;
   entitiesRef.current = entities;
+  chaptersRef.current = chapters;
+  foreshadowingsRef.current = foreshadowings;
   mentionStateRef.current = mentionState;
+  wikiLinkStateRef.current = wikiLinkState;
   typewriterModeRef.current = typewriterMode;
   showInlineHighlightsRef.current = showInlineHighlights;
 
@@ -295,25 +320,120 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
     setMentionState(null);
   }, []);
 
+  const insertWikiLinkCandidate = useCallback((item: WikiLinkCandidate) => {
+    const currentEditor = editorRef.current;
+    const currentWiki = wikiLinkStateRef.current;
+    if (!currentEditor || !currentWiki) return;
+
+    currentEditor
+      .chain()
+      .focus()
+      .deleteRange({
+        from: currentWiki.rangeFrom,
+        to: currentWiki.rangeTo,
+      })
+      .insertWikiLink({
+        targetType: item.targetType,
+        targetId: item.targetId,
+        label: item.label,
+        entityKind: item.entityKind ?? '',
+      })
+      .run();
+
+    setWikiLinkState(null);
+  }, []);
+
   const evaluateMentionTrigger = useCallback((currentEditor: Editor) => {
     if (isComposingRef.current) {
       setMentionState(null);
+      setWikiLinkState(null);
       return;
     }
 
     const { selection } = currentEditor.state;
     if (!selection.empty) {
       setMentionState(null);
+      setWikiLinkState(null);
       return;
     }
 
     const { $from } = selection;
     const textBefore = $from.parent.textBetween(
-      Math.max(0, $from.parentOffset - 24),
+      Math.max(0, $from.parentOffset - 38),
       $from.parentOffset,
       undefined,
       '\ufffc',
     );
+
+    // 优先检测完整闭合的 [[词条]] 并自动转为可跳转双链节点
+    const closedMatch = textBefore.match(WIKI_CLOSED_REGEX);
+    if (closedMatch) {
+      const term = (closedMatch[1] ?? '').trim();
+      const resolved = resolveWikiLinkTerm(
+        term,
+        entitiesRef.current,
+        chaptersRef.current,
+        foreshadowingsRef.current,
+      );
+      if (resolved) {
+        const rangeTo = selection.from;
+        const rangeFrom = rangeTo - closedMatch[0].length;
+        setWikiLinkState(null);
+        setMentionState(null);
+        currentEditor
+          .chain()
+          .deleteRange({ from: rangeFrom, to: rangeTo })
+          .insertWikiLink({
+            targetType: resolved.targetType,
+            targetId: resolved.targetId,
+            label: resolved.label,
+            entityKind: resolved.entityKind ?? '',
+          })
+          .run();
+        return;
+      }
+    }
+
+    // 检测 [[ 触发 Obsidian 风格双向引用联想
+    const wikiMatch = textBefore.match(WIKI_TRIGGER_REGEX);
+    if (wikiMatch) {
+      const query = wikiMatch[1] ?? '';
+      const rangeTo = selection.from;
+      const rangeFrom = rangeTo - (2 + query.length);
+      const coords = currentEditor.view.coordsAtPos(rangeTo);
+      const popupWidth = 292;
+      const clampedLeft = Math.max(
+        12,
+        Math.min(window.innerWidth - popupWidth - 12, coords.left),
+      );
+      const preferredTop = coords.bottom + 8;
+      const clampedTop =
+        preferredTop + 264 > window.innerHeight
+          ? Math.max(64, coords.top - 252)
+          : preferredTop;
+
+      const items = buildWikiLinkCandidates(
+        entitiesRef.current,
+        chaptersRef.current,
+        foreshadowingsRef.current,
+        query,
+      );
+      setMentionState(null);
+      setWikiLinkState((prev) => ({
+        query,
+        rangeFrom,
+        rangeTo,
+        top: clampedTop,
+        left: clampedLeft,
+        items,
+        selectedIndex:
+          prev && prev.selectedIndex < items.length ? prev.selectedIndex : 0,
+      }));
+      return;
+    }
+
+    setWikiLinkState(null);
+
     const match = textBefore.match(MENTION_TRIGGER_REGEX);
     if (!match) {
       setMentionState(null);
@@ -408,10 +528,11 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
         heading: { levels: [2, 3] },
       }),
       Placeholder.configure({
-        placeholder: '在此静心落笔… 输入 @ 联想角色，# 联想地点与设定',
+        placeholder: '在此静心落笔… 输入 [[ 引用词条跳转，@ 联想角色，# 联想地点与设定',
       }),
       ForeshadowMark,
       EntityMention,
+      WikiLink,
       EntityAutoHighlight.configure({
         getEntities: () => entitiesRef.current,
         isEnabled: () => showInlineHighlightsRef.current,
@@ -427,6 +548,51 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
         'aria-label': '小说正文编辑区',
       },
       handleKeyDown: (_view, event) => {
+        const currentWiki = wikiLinkStateRef.current;
+        if (currentWiki) {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setWikiLinkState(null);
+            return true;
+          }
+          if (currentWiki.items.length === 0) return false;
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setWikiLinkState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    selectedIndex: (prev.selectedIndex + 1) % prev.items.length,
+                  }
+                : null,
+            );
+            return true;
+          }
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setWikiLinkState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    selectedIndex:
+                      (prev.selectedIndex - 1 + prev.items.length) %
+                      prev.items.length,
+                  }
+                : null,
+            );
+            return true;
+          }
+          if (event.key === 'Enter' || event.key === 'Tab') {
+            const picked = currentWiki.items[currentWiki.selectedIndex];
+            if (picked) {
+              event.preventDefault();
+              insertWikiLinkCandidate(picked);
+              return true;
+            }
+          }
+          return false;
+        }
+
         const currentMention = mentionStateRef.current;
         if (!currentMention) return false;
 
@@ -508,6 +674,7 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
       setTimeout(() => {
         setSelectionBubble(null);
         setMentionState(null);
+        setWikiLinkState(null);
       }, 150);
     },
   });
@@ -785,6 +952,42 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
   const handleEditorDomClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
+
+    const wikiEl = target.closest<HTMLElement>('[data-wikilink-id]');
+    if (wikiEl) {
+      const targetId = wikiEl.getAttribute('data-wikilink-id') ?? '';
+      const rawType = wikiEl.getAttribute('data-wikilink-type');
+      const targetType: WikiLinkTargetType =
+        rawType === 'chapter' || rawType === 'foreshadow' ? rawType : 'entity';
+      const label = wikiEl.getAttribute('data-wikilink-label') ?? '';
+      if (!targetId) return;
+
+      if (targetType === 'chapter') {
+        void flushPendingSave().then(() => {
+          setActiveChapter(targetId);
+          showToast(`已跳转至章节「${label || '目标章节'}」`);
+        });
+        return;
+      }
+
+      if (event.altKey) {
+        if (targetType === 'foreshadow') {
+          openDrawerAndFocus('foreshadow', targetId);
+        } else {
+          const kindAttr = wikiEl.getAttribute('data-wikilink-kind');
+          const kind: EntityKind =
+            kindAttr === 'location' || kindAttr === 'lore'
+              ? kindAttr
+              : 'character';
+          openDrawerAndFocus(kind, targetId);
+        }
+        return;
+      }
+
+      jumpToCodexItem(targetType, targetId);
+      showToast(`已跳转至词条「${label}」（按 Alt+点击可在右侧抽屉速览）`);
+      return;
+    }
 
     const fsEl = target.closest<HTMLElement>('[data-foreshadow-id]');
     if (fsEl) {
@@ -1134,7 +1337,7 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
                 </button>
               </div>
               <span className="hidden sm:inline">
-                划词「✦ 标记为伏笔」 · @ 角色 / # 地点设定 · Ctrl/⌘+F 全文搜索
+                [[ 词条跳转 · 划词「✦ 伏笔」 · @ 角色 / # 设定 · Ctrl/⌘+F 搜索
               </span>
             </footer>
             )}
@@ -1146,6 +1349,17 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
       <SelectionForeshadowBubble
         bubble={selectionBubble}
         onMarkForeshadow={() => void handleMarkSelectionAsForeshadow()}
+      />
+
+      {/* [[...]] 双向词条引用联想浮层 */}
+      <WikiLinkPopup
+        state={wikiLinkState}
+        onSelect={insertWikiLinkCandidate}
+        onHoverIndex={(idx) =>
+          setWikiLinkState((prev) =>
+            prev ? { ...prev, selectedIndex: idx } : null,
+          )
+        }
       />
 
       {/* @ / # 实体联想浮层 */}
