@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
+  ArrowUpRight,
   BookOpen,
   Check,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Flag,
   Globe,
   ImagePlus,
+  Link2,
   MapPin,
   Plus,
   Search,
@@ -25,7 +27,13 @@ import { EntityDoubleLinksPanel } from '@/features/codex/EntityDoubleLinksPanel'
 import { EntityStageEvolutionPanel } from '@/features/codex/EntityStageEvolutionPanel';
 import { StageOrganizerDesk } from '@/features/codex/StageOrganizerDesk';
 import { StagePickerModal } from '@/features/codex/StagePickerModal';
-import { collectBookWikiReferences } from '@/lib/wikiLinks';
+import {
+  buildWikiLinkCandidates,
+  collectBookWikiReferences,
+  extractRawWikiLinkTerms,
+  resolveWikiLinkTerm,
+  type WikiLinkCandidate,
+} from '@/lib/wikiLinks';
 import { extractPlainTextFromTipTap } from '@/lib/wordCount';
 import {
   DEFAULT_STAGES,
@@ -259,6 +267,75 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
   const [entSummary, setEntSummary] = useState('');
   const [entTags, setEntTags] = useState('');
   const [entDetails, setEntDetails] = useState('');
+  const entDetailsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [codexWikiState, setCodexWikiState] = useState<{
+    rangeStart: number;
+    rangeEnd: number;
+    query: string;
+    items: WikiLinkCandidate[];
+    selectedIndex: number;
+  } | null>(null);
+
+  const evaluateCodexWikiTrigger = (value: string, caret: number) => {
+    const before = value.slice(Math.max(0, caret - 32), caret);
+    const match = before.match(/\[\[([^\[\]\n]{0,24})$/);
+    if (!match) {
+      setCodexWikiState(null);
+      return;
+    }
+    const query = match[1] ?? '';
+    const rangeStart = caret - (2 + query.length);
+    const items = buildWikiLinkCandidates(
+      entities,
+      chapters,
+      foreshadowings,
+      query,
+      8,
+    );
+    setCodexWikiState((prev) => ({
+      rangeStart,
+      rangeEnd: caret,
+      query,
+      items,
+      selectedIndex:
+        prev && prev.selectedIndex < items.length ? prev.selectedIndex : 0,
+    }));
+  };
+
+  const insertCodexWikiCandidate = (item: WikiLinkCandidate) => {
+    if (!codexWikiState) return;
+    const before = entDetails.slice(0, codexWikiState.rangeStart);
+    const after = entDetails.slice(codexWikiState.rangeEnd);
+    const token = `[[${item.label}]]`;
+    const nextVal = `${before}${token}${after}`;
+    const nextCaret = before.length + token.length;
+    setEntDetails(nextVal);
+    setCodexWikiState(null);
+    requestAnimationFrame(() => {
+      const ta = entDetailsTextareaRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
+  };
+
+  // 解析当前设定详情中的 [[词条]] 双向引用，生成可点击跳转徽章
+  const inlineCodexWikiLinks = useMemo(() => {
+    const terms = extractRawWikiLinkTerms(`${entSummary}\n${entDetails}`);
+    const seen = new Set<string>();
+    const out: Array<{ term: string; resolved: WikiLinkCandidate | null }> = [];
+    for (const term of terms) {
+      const k = term.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({
+        term,
+        resolved: resolveWikiLinkTerm(term, entities, chapters, foreshadowings),
+      });
+    }
+    return out;
+  }, [entSummary, entDetails, entities, chapters, foreshadowings]);
 
   // 分栏精编：伏笔详情状态
   const [fsTitle, setFsTitle] = useState('');
@@ -1832,15 +1909,98 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
                 />
               </label>
 
-              <label className="flex flex-col gap-1 text-[12px]">
-                <span style={{ color: 'var(--text-muted)' }}>
-                  详细世界观档案（支持 Markdown 笔记）
-                </span>
+              <div className="relative flex flex-col gap-1 text-[12px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    详细世界观档案（输入 [[ 可联想引用其他角色/地点/设定/章节并跳转）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ta = entDetailsTextareaRef.current;
+                      const pos = ta?.selectionStart ?? entDetails.length;
+                      const next = `${entDetails.slice(0, pos)}[[${entDetails.slice(pos)}`;
+                      setEntDetails(next);
+                      const nextCaret = pos + 2;
+                      evaluateCodexWikiTrigger(next, nextCaret);
+                      requestAnimationFrame(() => {
+                        if (ta) {
+                          ta.focus();
+                          ta.setSelectionRange(nextCaret, nextCaret);
+                        }
+                      });
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium hover:opacity-85"
+                    style={{
+                      backgroundColor: 'var(--color-lore-bg)',
+                      color: 'var(--color-lore)',
+                    }}
+                  >
+                    <Link2 className="h-3 w-3" />
+                    插入 [[引用]]
+                  </button>
+                </div>
                 <textarea
+                  ref={entDetailsTextareaRef}
                   rows={8}
                   value={entDetails}
-                  onChange={(e) => setEntDetails(e.target.value)}
-                  placeholder="记录外貌、性格弧光、过往秘辛、势力关联或地理风貌…"
+                  onChange={(e) => {
+                    setEntDetails(e.target.value);
+                    evaluateCodexWikiTrigger(
+                      e.target.value,
+                      e.target.selectionStart,
+                    );
+                  }}
+                  onClick={(e) =>
+                    evaluateCodexWikiTrigger(
+                      e.currentTarget.value,
+                      e.currentTarget.selectionStart,
+                    )
+                  }
+                  onKeyDown={(e) => {
+                    if (!codexWikiState) return;
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setCodexWikiState(null);
+                      return;
+                    }
+                    if (codexWikiState.items.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setCodexWikiState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              selectedIndex:
+                                (prev.selectedIndex + 1) % prev.items.length,
+                            }
+                          : null,
+                      );
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setCodexWikiState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              selectedIndex:
+                                (prev.selectedIndex - 1 + prev.items.length) %
+                                prev.items.length,
+                            }
+                          : null,
+                      );
+                    } else if (e.key === 'Enter' || e.key === 'Tab') {
+                      const picked =
+                        codexWikiState.items[codexWikiState.selectedIndex];
+                      if (picked) {
+                        e.preventDefault();
+                        insertCodexWikiCandidate(picked);
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setCodexWikiState(null), 160);
+                  }}
+                  placeholder="记录外貌、性格弧光、过往秘辛、势力关联或地理风貌… 输入 [[ 可引用其他词条"
                   className="font-serif-literary w-full resize-y rounded-[12px] p-3.5 text-[14px] leading-relaxed outline-none"
                   style={{
                     backgroundColor: 'var(--bg-base)',
@@ -1848,7 +2008,144 @@ export function CodexView({ onBeforeSwitchChapter }: CodexViewProps) {
                     color: 'var(--text-primary)',
                   }}
                 />
-              </label>
+
+                {/* 设定档案 [[词条]] 联想弹层 */}
+                {codexWikiState ? (
+                  <div
+                    className="absolute right-0 left-0 z-40 mt-1 max-h-[220px] overflow-y-auto rounded-[14px] p-1.5 backdrop-blur-xl"
+                    style={{
+                      top: '100%',
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-strong)',
+                      boxShadow: 'var(--shadow-lg)',
+                    }}
+                  >
+                    <div
+                      className="flex items-center justify-between px-2.5 py-1 text-[10.5px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <span>[[词条]] 设定引用联想</span>
+                      <span>↑↓ · Enter / Tab 插入</span>
+                    </div>
+                    {codexWikiState.items.length === 0 ? (
+                      <div
+                        className="px-2.5 py-2 text-center text-[11.5px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        未找到匹配词条或章节
+                      </div>
+                    ) : (
+                      codexWikiState.items.map((item, idx) => {
+                        const active = idx === codexWikiState.selectedIndex;
+                        return (
+                          <button
+                            key={`${item.targetType}-${item.targetId}`}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              insertCodexWikiCandidate(item);
+                            }}
+                            onMouseEnter={() =>
+                              setCodexWikiState((prev) =>
+                                prev ? { ...prev, selectedIndex: idx } : null,
+                              )
+                            }
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left"
+                            style={{
+                              backgroundColor: active
+                                ? 'var(--bg-subtle)'
+                                : 'transparent',
+                            }}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className="truncate text-[12.5px] font-medium"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                [[{item.label}]]
+                              </div>
+                              {item.subtitle ? (
+                                <div
+                                  className="truncate text-[10.5px]"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {item.subtitle}
+                                </div>
+                              ) : null}
+                            </div>
+                            <span
+                              className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--bg-base)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              {item.targetType === 'chapter'
+                                ? '章节'
+                                : item.targetType === 'foreshadow'
+                                  ? '伏笔'
+                                  : item.entityKind === 'location'
+                                    ? '地点'
+                                    : item.entityKind === 'lore'
+                                      ? '设定'
+                                      : '角色'}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                ) : null}
+
+                {/* 已识别的 [[词条]] 可点击跳转条 */}
+                {inlineCodexWikiLinks.length > 0 ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      档案引用跳转：
+                    </span>
+                    {inlineCodexWikiLinks.map(({ term, resolved }) => (
+                      <button
+                        key={term}
+                        type="button"
+                        disabled={!resolved}
+                        onClick={() => {
+                          if (!resolved) return;
+                          if (resolved.targetType === 'chapter') {
+                            void handleJumpChapter(resolved.targetId);
+                          } else {
+                            setSelected({
+                              kind: resolved.targetType,
+                              id: resolved.targetId,
+                            });
+                          }
+                        }}
+                        title={
+                          resolved
+                            ? `点击跳转至「${resolved.label}」`
+                            : `未找到名为「${term}」的词条`
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-50"
+                        style={{
+                          backgroundColor: resolved
+                            ? 'var(--color-lore-bg)'
+                            : 'var(--bg-subtle)',
+                          color: resolved
+                            ? 'var(--color-lore)'
+                            : 'var(--text-muted)',
+                        }}
+                      >
+                        <span>[[{term}]]</span>
+                        {resolved ? (
+                          <ArrowUpRight className="h-3 w-3" />
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
 
               {/* 阶段演变时间线（按需折叠，单本体记录不同阶段的状态/定位/转折，联动写作与白板） */}
               {bookId ? (

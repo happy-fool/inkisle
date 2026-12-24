@@ -145,9 +145,17 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
   const setDrawerTab = useUiStore((state) => state.setDrawerTab);
   const setActiveMode = useUiStore((state) => state.setActiveMode);
   const requestEditorLocate = useUiStore((state) => state.requestEditorLocate);
+  const showDrawerCardContent = useUiStore(
+    (state) => state.showDrawerCardContent,
+  );
   const showToast = useUiStore((state) => state.showToast);
 
   const [drawerScope, setDrawerScope] = useState<'chapter' | 'all'>('chapter');
+  const [expandedCompactIds, setExpandedCompactIds] = useState<
+    Record<string, boolean>
+  >({});
+  const toggleCompactCard = (id: string) =>
+    setExpandedCompactIds((prev) => ({ ...prev, [id]: !prev[id] }));
   const [fsFilter, setFsFilter] = useState<'all' | 'unresolved' | ForeshadowStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
@@ -1155,17 +1163,30 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                           </div>
                         </div>
 
-                        {/* 原句摘录 */}
-                        <p
-                          className="font-serif-literary m-0 mb-2 rounded-[6px] px-2.5 py-1.5 text-[12px] leading-relaxed"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            borderLeft: `2.5px solid ${statusInfo.color}`,
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          “{fs.excerpt}”
-                        </p>
+                        {/* 原句摘录（精简模式下默认收起，点击可展开） */}
+                        {showDrawerCardContent ||
+                        isEditing ||
+                        expandedCompactIds[`fs:${fs.id}`] ? (
+                          <p
+                            className="font-serif-literary m-0 mb-2 rounded-[6px] px-2.5 py-1.5 text-[12px] leading-relaxed"
+                            style={{
+                              backgroundColor: 'var(--bg-surface)',
+                              borderLeft: `2.5px solid ${statusInfo.color}`,
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            “{fs.excerpt}”
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => toggleCompactCard(`fs:${fs.id}`)}
+                            className="mb-1.5 block w-full cursor-pointer truncate text-left text-[11px] hover:underline"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            点击展开摘录与详情…
+                          </button>
+                        )}
 
                         {isEditing ? (
                           <div className="mb-2 flex flex-col gap-1.5">
@@ -1215,7 +1236,9 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                               </button>
                             </div>
                           </div>
-                        ) : fs.note ? (
+                        ) : fs.note &&
+                          (showDrawerCardContent ||
+                            expandedCompactIds[`fs:${fs.id}`]) ? (
                           <p
                             className="m-0 mb-2 text-[12px] leading-relaxed"
                             style={{ color: 'var(--text-muted)' }}
@@ -1225,30 +1248,33 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                         ) : null}
 
                         {/* 埋设/回收章节徽标 */}
-                        <div
-                          className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[11px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {plantedCh ? (
-                            <span
-                              className="rounded-md px-1.5 py-0.5"
-                              style={{ backgroundColor: 'var(--bg-subtle)' }}
-                            >
-                              埋设：{plantedCh.title}
-                            </span>
-                          ) : null}
-                          {resolvedCh && fs.status === 'resolved' ? (
-                            <span
-                              className="rounded-md px-1.5 py-0.5"
-                              style={{
-                                backgroundColor: 'var(--color-resolved-bg)',
-                                color: 'var(--color-resolved)',
-                              }}
-                            >
-                              回收：{resolvedCh.title}
-                            </span>
-                          ) : null}
-                        </div>
+                        {showDrawerCardContent ||
+                        expandedCompactIds[`fs:${fs.id}`] ? (
+                          <div
+                            className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[11px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {plantedCh ? (
+                              <span
+                                className="rounded-md px-1.5 py-0.5"
+                                style={{ backgroundColor: 'var(--bg-subtle)' }}
+                              >
+                                埋设：{plantedCh.title}
+                              </span>
+                            ) : null}
+                            {resolvedCh && fs.status === 'resolved' ? (
+                              <span
+                                className="rounded-md px-1.5 py-0.5"
+                                style={{
+                                  backgroundColor: 'var(--color-resolved-bg)',
+                                  color: 'var(--color-resolved)',
+                                }}
+                              >
+                                回收：{resolvedCh.title}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
 
                         {/* 一键三态状态机切换条 */}
                         <div
@@ -1337,9 +1363,13 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                         if (el) cardRefs.current.set(entity.id, el);
                         else cardRefs.current.delete(entity.id);
                       }}
-                      className={`group rounded-[14px] p-3 transition-all ${
-                        isHighlighted ? 'ink-card-flash' : ''
-                      }`}
+                      className={`group rounded-[14px] transition-all ${
+                        showDrawerCardContent ||
+                        isEditing ||
+                        expandedCompactIds[`ent:${entity.id}`]
+                          ? 'p-3'
+                          : 'px-2.5 py-2'
+                      } ${isHighlighted ? 'ink-card-flash' : ''}`}
                       style={{
                         backgroundColor: 'var(--bg-base)',
                         border: `1px solid ${
@@ -1347,7 +1377,20 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                         }`,
                       }}
                     >
-                      <div className="mb-1.5 flex items-center gap-2.5">
+                      <div
+                        onClick={() => {
+                          if (!showDrawerCardContent && !isEditing) {
+                            toggleCompactCard(`ent:${entity.id}`);
+                          }
+                        }}
+                        className={`flex items-center gap-2.5 ${
+                          showDrawerCardContent ||
+                          isEditing ||
+                          expandedCompactIds[`ent:${entity.id}`]
+                            ? 'mb-1.5'
+                            : 'cursor-pointer'
+                        }`}
+                      >
                         <span
                           className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-[15px]"
                           style={{
@@ -1524,7 +1567,8 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                             </button>
                           </div>
                         </div>
-                      ) : (
+                      ) : showDrawerCardContent ||
+                        expandedCompactIds[`ent:${entity.id}`] ? (
                         <>
                           {entity.detailsMd ? (
                             <p
@@ -1565,7 +1609,7 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                             </div>
                           ) : null}
                         </>
-                      )}
+                      ) : null}
                     </motion.div>
                     </div>
                   );

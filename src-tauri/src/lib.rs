@@ -6,6 +6,7 @@ mod font_cmd;
 mod lan_sync;
 mod map_cmd;
 mod mcp_server;
+mod portable_updater;
 mod window_cmd;
 
 use lan_sync::{LanSyncManaged, LanSyncRuntime};
@@ -71,7 +72,9 @@ pub fn run() {
             window_cmd::window_exit_mini_mode,
             window_cmd::window_set_mini_always_on_top,
             window_cmd::window_resize_mini,
-            window_cmd::window_start_drag
+            window_cmd::window_start_drag,
+            portable_updater::app_runtime_distribution,
+            portable_updater::portable_self_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running InkIsle tauri application");

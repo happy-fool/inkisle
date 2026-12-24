@@ -76,18 +76,34 @@ export const MINDMAP_MD_TEMPLATES: ReadonlyArray<{
 export function estimateMindMapNodeSize(
   text: string,
   depth: number,
+  customFontSize?: number,
 ): { width: number; height: number } {
   const clean = text.trim() || '未命名节点';
   let units = 0;
   for (const ch of clean) {
     units += ch.charCodeAt(0) > 127 ? 1.85 : 1.0;
   }
-  const fontPx = depth === 0 ? 15 : depth === 1 ? 13.5 : 12.5;
+  const fontPx =
+    customFontSize && Number.isFinite(customFontSize)
+      ? Math.max(8, Math.min(120, customFontSize))
+      : depth === 0
+        ? 15
+        : depth === 1
+          ? 13.5
+          : 12.5;
   const padX = depth === 0 ? 34 : 26;
-  const rawW = Math.ceil(units * (fontPx * 0.56) + padX);
-  const width = Math.max(depth === 0 ? 136 : 96, Math.min(268, rawW));
-  const lines = Math.max(1, Math.ceil((units * fontPx * 0.56) / Math.max(70, width - padX)));
-  const height = Math.max(depth === 0 ? 46 : 36, lines * 20 + (depth === 0 ? 22 : 16));
+  const rawW = Math.ceil(units * (fontPx * 0.58) + padX);
+  const maxW = Math.max(280, Math.round(fontPx * 20));
+  const width = Math.max(depth === 0 ? 136 : 96, Math.min(maxW, rawW));
+  const lineH = Math.ceil(fontPx * 1.48);
+  const lines = Math.max(
+    1,
+    Math.ceil((units * fontPx * 0.58) / Math.max(70, width - padX)),
+  );
+  const height = Math.max(
+    Math.ceil(fontPx * 2.2) + 12,
+    lines * lineH + (depth === 0 ? 22 : 16),
+  );
   return { width, height };
 }
 

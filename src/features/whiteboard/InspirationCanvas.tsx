@@ -603,8 +603,8 @@ export function InspirationCanvas({
   const deleteMindMapBranch = useInspirationBoardStore(
     (s) => s.deleteMindMapBranch,
   );
-  const moveMindMapSubtree = useInspirationBoardStore(
-    (s) => s.moveMindMapSubtree,
+  const batchMoveMindMapNodes = useInspirationBoardStore(
+    (s) => s.batchMoveMindMapNodes,
   );
   const batchTranslate = useInspirationBoardStore((s) => s.batchTranslate);
 
@@ -628,6 +628,8 @@ export function InspirationCanvas({
   );
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const worldLayerRef = useRef<HTMLDivElement | null>(null);
+  const livePanRef = useRef<{ x: number; y: number } | null>(null);
   const swatchColorInputRef = useRef<HTMLInputElement | null>(null);
   const editingSwatchCtxRef = useRef<{
     token: InspirationColorToken;
@@ -801,6 +803,7 @@ export function InspirationCanvas({
 
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [editingShapeId, setEditingShapeId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [editingStampId, setEditingStampId] = useState<string | null>(null);
@@ -823,7 +826,8 @@ export function InspirationCanvas({
     target:
       | { kind: CanvasObjKind; id: string }
       | { kind: 'group'; id: string }
-      | { kind: 'link'; id: string };
+      | { kind: 'link'; id: string }
+      | { kind: 'selection'; id: string };
     label: string;
   } | null>(null);
 
@@ -873,9 +877,7 @@ export function InspirationCanvas({
     origY: number;
     origW?: number;
     origH?: number;
-    lastWorldX?: number;
-    lastWorldY?: number;
-    altKey?: boolean;
+    mindMapOrigins?: Array<{ id: string; x: number; y: number }>;
     multiOrigins?: {
       cards: Array<{ id: string; x: number; y: number }>;
       shapes: Array<{ id: string; x: number; y: number }>;
@@ -1709,6 +1711,7 @@ export function InspirationCanvas({
 
     // select 模式点空白：清空选中，拖动画布平移
     setSelectedItems([]);
+    setSelectedGroupId(null);
     setSelectedMindMapId(null);
     setEditingMindMapId(null);
     setInspectorAnchor(null);
@@ -1821,22 +1824,16 @@ export function InspirationCanvas({
     const dx = e.clientX - drag.startClientX;
     const dy = e.clientY - drag.startClientY;
 
-    const scheduleRafUpdate = (fn: () => void) => {
-      pendingDragActionRef.current = fn;
-      if (moveRafRef.current === null) {
-        moveRafRef.current = requestAnimationFrame(() => {
-          moveRafRef.current = null;
-          const action = pendingDragActionRef.current;
-          pendingDragActionRef.current = null;
-          action?.();
-        });
-      }
-    };
-
     if (drag.kind === 'pan') {
-      const nextX = drag.origX + dx;
-      const nextY = drag.origY + dy;
-      scheduleRafUpdate(() => setPan({ x: nextX, y: nextY }));
+      const nextX = Math.round(drag.origX + dx);
+      const nextY = Math.round(drag.origY + dy);
+      livePanRef.current = { x: nextX, y: nextY };
+      if (worldLayerRef.current) {
+        worldLayerRef.current.style.transform =
+          Math.abs(zoom - 1) < 0.001
+            ? `translate(${nextX}px, ${nextY}px)`
+            : `translate(${nextX}px, ${nextY}px) scale(${zoom})`;
+      }
       return;
     }
 
@@ -1888,24 +1885,18 @@ export function InspirationCanvas({
       if (Math.hypot(dx, dy) > 4 && !isDraggingCanvasItem) {
         setIsDraggingCanvasItem(true);
       }
-      const origins = drag.multiOrigins;
-      scheduleRafUpdate(() =>
-        batchTranslate(scopeKey, buildBatchPayload(origins)),
-      );
+      batchTranslate(scopeKey, buildBatchPayload(drag.multiOrigins));
     } else if (drag.kind === 'group' && drag.id) {
       const grpMove = {
         id: drag.id,
         x: Math.round(drag.origX + worldDx),
         y: Math.round(drag.origY + worldDy),
       };
-      const origins = drag.multiOrigins;
-      scheduleRafUpdate(() => {
-        if (origins) {
-          batchTranslate(scopeKey, buildBatchPayload(origins, grpMove));
-        } else {
-          updateGroup(scopeKey, grpMove.id, { x: grpMove.x, y: grpMove.y });
-        }
-      });
+      if (drag.multiOrigins) {
+        batchTranslate(scopeKey, buildBatchPayload(drag.multiOrigins, grpMove));
+      } else {
+        updateGroup(scopeKey, grpMove.id, { x: grpMove.x, y: grpMove.y });
+      }
     } else if (drag.kind === 'resize-card' && drag.id) {
       if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
       const cardId = drag.id;
@@ -1915,25 +1906,27 @@ export function InspirationCanvas({
       const h = Math.round(
         Math.max(112, Math.min(480, (drag.origH ?? 144) + worldDy)),
       );
-      scheduleRafUpdate(() => setResizingCard({ cardId, width: w, height: h }));
+      setResizingCard({ cardId, width: w, height: h });
     } else if (drag.kind === 'resize-shape' && drag.id) {
       if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
       const shapeId = drag.id;
       const width = Math.round(Math.max(36, (drag.origW ?? 120) + worldDx));
       const height = Math.round(Math.max(32, (drag.origH ?? 80) + worldDy));
-      scheduleRafUpdate(() => updateShape(scopeKey, shapeId, { width, height }));
+      updateShape(scopeKey, shapeId, { width, height });
     } else if (drag.kind === 'arrow-start' && drag.id) {
       if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
       const arrowId = drag.id;
-      const x1 = Math.round(drag.origX + worldDx);
-      const y1 = Math.round(drag.origY + worldDy);
-      scheduleRafUpdate(() => updateArrow(scopeKey, arrowId, { x1, y1 }));
+      updateArrow(scopeKey, arrowId, {
+        x1: Math.round(drag.origX + worldDx),
+        y1: Math.round(drag.origY + worldDy),
+      });
     } else if (drag.kind === 'arrow-end' && drag.id) {
       if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
       const arrowId = drag.id;
-      const x2 = Math.round(drag.origX + worldDx);
-      const y2 = Math.round(drag.origY + worldDy);
-      scheduleRafUpdate(() => updateArrow(scopeKey, arrowId, { x2, y2 }));
+      updateArrow(scopeKey, arrowId, {
+        x2: Math.round(drag.origX + worldDx),
+        y2: Math.round(drag.origY + worldDy),
+      });
     } else if (drag.kind === 'arrow-bend' && drag.id) {
       if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
       const arrowId = drag.id;
@@ -1944,37 +1937,34 @@ export function InspirationCanvas({
         const nextHandleX = drag.origX + worldDx;
         const nextHandleY = drag.origY + worldDy;
         const routing = targetAr.routing ?? 'straight';
-        // 曲线模式下把中点手柄偏移转为控制点偏移 (2x)
         const mult = routing === 'curved' ? 2 : 1;
-        const dxOff = Math.round((nextHandleX - midX) * mult);
-        const dyOff = Math.round((nextHandleY - midY) * mult);
-        scheduleRafUpdate(() =>
-          updateArrow(scopeKey, arrowId, {
-            curveOffset: { dx: dxOff, dy: dyOff },
-          }),
-        );
+        updateArrow(scopeKey, arrowId, {
+          curveOffset: {
+            dx: Math.round((nextHandleX - midX) * mult),
+            dy: Math.round((nextHandleY - midY) * mult),
+          },
+        });
       }
-    } else if (drag.kind === 'mindmap' && drag.id) {
+    } else if (drag.kind === 'mindmap' && drag.mindMapOrigins) {
       if (!isDraggingCanvasItem) setIsDraggingCanvasItem(true);
-      const curWorld = screenToCanvas(e.clientX, e.clientY);
-      const prevX = drag.lastWorldX ?? curWorld.x;
-      const prevY = drag.lastWorldY ?? curWorld.y;
-      const stepDx = curWorld.x - prevX;
-      const stepDy = curWorld.y - prevY;
-      if (Math.abs(stepDx) >= 1 || Math.abs(stepDy) >= 1) {
-        drag.lastWorldX = curWorld.x;
-        drag.lastWorldY = curWorld.y;
-        const nodeId = drag.id;
-        const moveSubtree = !drag.altKey;
-        scheduleRafUpdate(() =>
-          moveMindMapSubtree(scopeKey, nodeId, stepDx, stepDy, moveSubtree),
-        );
-      }
+      batchMoveMindMapNodes(
+        scopeKey,
+        drag.mindMapOrigins.map((m) => ({
+          id: m.id,
+          x: Math.round(m.x + worldDx),
+          y: Math.round(m.y + worldDy),
+        })),
+      );
     }
   };
 
   const handleCanvasPointerUp = (e: React.PointerEvent) => {
     activePointersRef.current.delete(e.pointerId);
+    if (livePanRef.current) {
+      const finalPan = livePanRef.current;
+      livePanRef.current = null;
+      setPan(finalPan);
+    }
     if (moveRafRef.current !== null) {
       cancelAnimationFrame(moveRafRef.current);
       moveRafRef.current = null;
@@ -2031,9 +2021,6 @@ export function InspirationCanvas({
         }
         setSelectedItems(hits);
         setInspectorAnchor(null);
-        if (hits.length > 0) {
-          showToast(`已框选 ${hits.length} 个画布元素，可整体移动、加框归类或批量移除`);
-        }
       }
       setSelectionBox(null);
       if (tool === 'marquee') {
@@ -2477,7 +2464,17 @@ export function InspirationCanvas({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (selectedItems.length > 0) {
+          setContextMenu({
+            x: e.clientX,
+            y: e.clientY,
+            target: { kind: 'selection', id: 'selection' },
+            label: '当前框选区域',
+          });
+        }
+      }}
       className="relative flex flex-1 touch-none overflow-hidden select-none"
       style={{
         backgroundColor,
@@ -2776,18 +2773,26 @@ export function InspirationCanvas({
               </AnimatePresence>
             </div>
 
-            {/* Markdown 转思维导图快捷入口 */}
+            {/* Markdown 转思维导图快捷入口（纯图标 + 悬停文字提示） */}
             <button
               type="button"
               onClick={() => setMindMapImportOpen(true)}
-              title="Markdown 一键生成思维导图（支持导入本书大纲与剧情模板）"
-              className="group relative inline-flex h-8 cursor-pointer items-center gap-1 rounded-[11px] px-2 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] lg:h-9 lg:px-2.5"
+              aria-label="Markdown 转思维导图"
+              className="group relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[11px] transition-colors hover:bg-[var(--bg-subtle)] lg:h-9 lg:w-9"
               style={{
                 color: 'var(--color-lore)',
               }}
             >
               <FileCode2 className="h-4 w-4 shrink-0" strokeWidth={1.9} />
-              <span className="hidden xl:inline">MD导图</span>
+              <span
+                className="pointer-events-none absolute top-[calc(100%+8px)] left-1/2 z-50 -translate-x-1/2 rounded-md px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap opacity-0 shadow-sm transition-opacity duration-100 group-hover:opacity-100"
+                style={{
+                  backgroundColor: 'var(--text-primary)',
+                  color: 'var(--bg-surface)',
+                }}
+              >
+                Markdown 转思维导图
+              </span>
             </button>
 
             <span
@@ -3316,18 +3321,22 @@ export function InspirationCanvas({
         </div>
       </div>
 
-      {/* 无限画布世界层（GPU translate3d 零卡顿合成） */}
+      {/* 无限画布世界层（整数像素 translate + 移除 willChange 位图缓存，杜绝文字缩放模糊） */}
       <div
+        ref={worldLayerRef}
         className="pointer-events-none absolute inset-0 origin-top-left"
         style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-          willChange: 'transform',
+          transform:
+            Math.abs(zoom - 1) < 0.001
+              ? `translate(${Math.round(pan.x)}px, ${Math.round(pan.y)}px)`
+              : `translate(${Math.round(pan.x)}px, ${Math.round(pan.y)}px) scale(${zoom})`,
         }}
       >
-        {/* 0. 归类分组框（位于最底层，拖动顶栏可整体带动框内所有元素） */}
+        {/* 0. 归类分组框（未点击仅显示极简边框与标题；点击选中后出现高亮反馈与换色/解散控件） */}
         {(data.groups ?? []).map((grp) => {
           const col = resolveInspirationColor(grp.colorToken, grp.customColor);
           const isEditingTitle = editingGroupId === grp.id;
+          const isSelectedGroup = selectedGroupId === grp.id;
           return (
             <div
               key={grp.id}
@@ -3335,6 +3344,7 @@ export function InspirationCanvas({
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                setSelectedGroupId(grp.id);
                 setContextMenu({
                   x: e.clientX,
                   y: e.clientY,
@@ -3349,13 +3359,22 @@ export function InspirationCanvas({
                 width: grp.width,
                 height: grp.height,
                 backgroundColor: col.bg,
-                border: `1.5px dashed ${col.color}`,
+                border: isSelectedGroup
+                  ? `2px solid ${col.color}`
+                  : `1.5px dashed ${col.color}`,
+                boxShadow: isSelectedGroup
+                  ? `0 0 0 3px color-mix(in srgb, ${col.color} 22%, transparent), var(--shadow-md)`
+                  : 'none',
               }}
             >
               <div
                 onPointerDown={(e) => {
                   if (tool !== 'select' || e.button === 2) return;
                   e.stopPropagation();
+                  setSelectedGroupId(grp.id);
+                  setSelectedItems([]);
+                  setSelectedMindMapId(null);
+                  setInspectorAnchor(null);
                   const insideRefs: CanvasObjRef[] = [];
                   const allRefs: CanvasObjRef[] = [
                     ...data.cards.map((c) => ({ kind: 'card' as const, id: c.id })),
@@ -3413,9 +3432,10 @@ export function InspirationCanvas({
                   <span
                     onDoubleClick={(e) => {
                       e.stopPropagation();
+                      setSelectedGroupId(grp.id);
                       setEditingGroupId(grp.id);
                     }}
-                    title="双击改名，拖动可整体移动框内所有元素"
+                    title="点击选中可换色，双击改名，拖动可整体移动框内所有元素"
                     className="font-serif-literary truncate text-[13px] font-semibold"
                     style={{ color: col.color }}
                   >
@@ -3423,54 +3443,65 @@ export function InspirationCanvas({
                   </span>
                 )}
 
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="flex shrink-0 items-center gap-1"
-                >
-                  {COLOR_KEYS.map((tk) => {
-                    const dotColor =
-                      swatchColors[tk] || INSPIRATION_COLORS[tk].color;
-                    const active =
-                      grp.colorToken === tk &&
-                      (grp.customColor ?? '') === (swatchColors[tk] ?? '');
-                    return (
-                      <button
-                        key={tk}
-                        type="button"
-                        onClick={() =>
-                          updateGroup(scopeKey, grp.id, {
-                            colorToken: tk,
-                            customColor: swatchColors[tk] || undefined,
-                          })
-                        }
-                        onContextMenu={(e) =>
-                          openSwatchCustomizer(e, tk, {
-                            kind: 'group',
-                            id: grp.id,
-                          })
-                        }
-                        title={`${INSPIRATION_COLORS[tk].label} · 右键自定义此色`}
-                        className="h-3 w-3 cursor-pointer rounded-full transition-transform hover:scale-125"
-                        style={{
-                          backgroundColor: dotColor,
-                          opacity: active ? 1 : 0.45,
-                        }}
-                      />
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      deleteGroup(scopeKey, grp.id);
-                      showToast(`已解散分组框「${grp.title}」（框内元素保留）`);
+                {isSelectedGroup ? (
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      boxShadow: 'var(--shadow-sm)',
                     }}
-                    title="解散分组框"
-                    className="ml-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-surface)]"
-                    style={{ color: col.color }}
                   >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
+                    {COLOR_KEYS.map((tk) => {
+                      const dotColor =
+                        swatchColors[tk] || INSPIRATION_COLORS[tk].color;
+                      const active =
+                        grp.colorToken === tk &&
+                        (grp.customColor ?? '') === (swatchColors[tk] ?? '');
+                      return (
+                        <button
+                          key={tk}
+                          type="button"
+                          onClick={() =>
+                            updateGroup(scopeKey, grp.id, {
+                              colorToken: tk,
+                              customColor: swatchColors[tk] || undefined,
+                            })
+                          }
+                          onContextMenu={(e) =>
+                            openSwatchCustomizer(e, tk, {
+                              kind: 'group',
+                              id: grp.id,
+                            })
+                          }
+                          title={`${INSPIRATION_COLORS[tk].label} · 右键自定义此色`}
+                          className="h-3.5 w-3.5 cursor-pointer rounded-full transition-transform hover:scale-125"
+                          style={{
+                            backgroundColor: dotColor,
+                            opacity: active ? 1 : 0.65,
+                            boxShadow: active
+                              ? '0 0 0 1.5px var(--bg-surface), 0 0 0 3px var(--text-primary)'
+                              : 'none',
+                          }}
+                        />
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteGroup(scopeKey, grp.id);
+                        setSelectedGroupId(null);
+                        showToast(`已解散分组框「${grp.title}」（框内元素保留）`);
+                      }}
+                      title="解散分组框"
+                      className="ml-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-subtle)]"
+                      style={{ color: col.color }}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           );
@@ -4111,7 +4142,7 @@ export function InspirationCanvas({
           );
         })}
 
-        {/* 思维导图节点层（支持 Tab 添加子节点、Enter 添加同级、双击编辑、拖拽子树、折叠展开与一键整理） */}
+        {/* 思维导图节点层（支持 Tab 添加子节点、Enter 添加同级、双击编辑、字号自由输入、字体颜色可调与跟手子树拖拽） */}
         {visibleMindMapNodes.map((node) => {
           const isRoot = node.parentId === null;
           const isSel = selectedMindMapId === node.id;
@@ -4123,6 +4154,10 @@ export function InspirationCanvas({
           const descCount = mindMapDescendantCounts.get(node.id) ?? 0;
           const rootNode = mindMapById.get(node.rootId);
           const curDir: MindMapLayoutDir = rootNode?.layoutDir ?? 'right';
+          const nodeFontSize = node.fontSize ?? (isRoot ? 15 : 13);
+          const resolvedTextColor =
+            node.textColor ||
+            (isRoot ? 'var(--bg-surface)' : 'var(--text-primary)');
 
           return (
             <div
@@ -4132,9 +4167,29 @@ export function InspirationCanvas({
                 if (e.button !== 0 || isEdit) return;
                 e.stopPropagation();
                 setSelectedMindMapId(node.id);
+                setSelectedGroupId(null);
                 setSelectedItems([]);
                 setInspectorAnchor(null);
-                const startWorld = screenToCanvas(e.clientX, e.clientY);
+                const targetIds = new Set<string>([node.id]);
+                if (!e.altKey) {
+                  let added = true;
+                  while (added) {
+                    added = false;
+                    for (const item of mindMapNodes) {
+                      if (
+                        item.parentId &&
+                        targetIds.has(item.parentId) &&
+                        !targetIds.has(item.id)
+                      ) {
+                        targetIds.add(item.id);
+                        added = true;
+                      }
+                    }
+                  }
+                }
+                const mindMapOrigins = mindMapNodes
+                  .filter((item) => targetIds.has(item.id))
+                  .map((item) => ({ id: item.id, x: item.x, y: item.y }));
                 dragStateRef.current = {
                   kind: 'mindmap',
                   id: node.id,
@@ -4142,9 +4197,7 @@ export function InspirationCanvas({
                   startClientY: e.clientY,
                   origX: node.x,
                   origY: node.y,
-                  lastWorldX: startWorld.x,
-                  lastWorldY: startWorld.y,
-                  altKey: e.altKey,
+                  mindMapOrigins,
                 };
               }}
               onDoubleClick={(e) => {
@@ -4152,14 +4205,14 @@ export function InspirationCanvas({
                 setSelectedMindMapId(node.id);
                 setEditingMindMapId(node.id);
               }}
-              className="pointer-events-auto absolute flex items-center justify-center rounded-[12px] px-3 py-1.5 transition-shadow"
+              className="pointer-events-auto absolute flex items-center justify-center rounded-[12px] px-3 py-1.5"
               style={{
-                left: node.x,
-                top: node.y,
-                width: node.width,
-                minHeight: node.height,
+                left: Math.round(node.x),
+                top: Math.round(node.y),
+                width: Math.round(node.width),
+                minHeight: Math.round(node.height),
                 backgroundColor: isRoot ? 'var(--text-primary)' : 'var(--bg-surface)',
-                color: isRoot ? 'var(--bg-surface)' : 'var(--text-primary)',
+                color: resolvedTextColor,
                 border: `${isSel ? 2 : 1.5}px solid ${
                   isRoot
                     ? isSel
@@ -4173,11 +4226,11 @@ export function InspirationCanvas({
                 cursor: isEdit ? 'text' : 'grab',
               }}
             >
-              {/* 选中节点顶部迷你思维导图动作条 */}
+              {/* 选中节点顶部迷你思维导图动作条（含自由字号输入与文字颜色自定义） */}
               {isSel && !isEdit ? (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="absolute -top-9 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full px-2 py-1 text-[10.5px] whitespace-nowrap backdrop-blur-xl"
+                  className="absolute -top-10 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] whitespace-nowrap backdrop-blur-xl"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     border: '1px solid var(--border-strong)',
@@ -4204,6 +4257,90 @@ export function InspirationCanvas({
                       +同级
                     </button>
                   ) : null}
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-px"
+                    style={{ backgroundColor: 'var(--border-subtle)' }}
+                  />
+                  <label
+                    className="inline-flex items-center gap-0.5"
+                    title="直接输入任意字号 (8–120px)"
+                  >
+                    <span
+                      className="text-[10px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      字号
+                    </span>
+                    <input
+                      type="number"
+                      min={8}
+                      max={120}
+                      value={Math.round(nodeFontSize)}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        const clamped = Math.max(8, Math.min(120, raw));
+                        const nextSize = estimateMindMapNodeSize(
+                          node.text,
+                          isRoot ? 0 : 1,
+                          clamped,
+                        );
+                        updateMindMapNode(scopeKey, node.id, {
+                          fontSize: clamped,
+                          width: nextSize.width,
+                          height: nextSize.height,
+                        });
+                      }}
+                      className="w-11 rounded-md px-1 py-0.5 text-center text-[10.5px] tabular-nums outline-none"
+                      style={{
+                        backgroundColor: 'var(--bg-base)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </label>
+                  <label
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 hover:bg-[var(--bg-subtle)]"
+                    title="修改节点文字颜色"
+                  >
+                    <span
+                      className="text-[10px] font-semibold"
+                      style={{ color: node.textColor || 'var(--text-primary)' }}
+                    >
+                      A
+                    </span>
+                    <input
+                      type="color"
+                      value={node.textColor || undefined}
+                      onChange={(e) =>
+                        updateMindMapNode(scopeKey, node.id, {
+                          textColor: e.target.value,
+                        })
+                      }
+                      className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                  </label>
+                  {node.textColor ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateMindMapNode(scopeKey, node.id, {
+                          textColor: undefined,
+                        })
+                      }
+                      title="恢复默认文字颜色"
+                      className="cursor-pointer rounded-full px-1 py-0.5 text-[10px] hover:bg-[var(--bg-subtle)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      复原
+                    </button>
+                  ) : null}
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-px"
+                    style={{ backgroundColor: 'var(--border-subtle)' }}
+                  />
                   <button
                     type="button"
                     onClick={() => handleRelayoutMindMap(node.rootId)}
@@ -4269,7 +4406,11 @@ export function InspirationCanvas({
                   onChange={(e) => {
                     const nextText = e.target.value;
                     const depth = isRoot ? 0 : 1;
-                    const nextSize = estimateMindMapNodeSize(nextText, depth);
+                    const nextSize = estimateMindMapNodeSize(
+                      nextText,
+                      depth,
+                      node.fontSize,
+                    );
                     updateMindMapNode(scopeKey, node.id, {
                       text: nextText,
                       width: nextSize.width,
@@ -4287,16 +4428,21 @@ export function InspirationCanvas({
                       handleAddMindMapChild(node.id);
                     }
                   }}
-                  className="w-full bg-transparent text-center text-[13px] font-medium outline-none"
-                  style={{ color: 'inherit' }}
+                  className="w-full bg-transparent text-center font-medium outline-none"
+                  style={{
+                    color: resolvedTextColor,
+                    fontSize: `${nodeFontSize}px`,
+                  }}
                 />
               ) : (
                 <span
                   className={`w-full text-center leading-snug break-words ${
-                    isRoot
-                      ? 'font-serif-literary text-[14px] font-semibold'
-                      : 'text-[12.5px] font-medium'
+                    isRoot ? 'font-serif-literary font-semibold' : 'font-medium'
                   }`}
+                  style={{
+                    color: resolvedTextColor,
+                    fontSize: `${nodeFontSize}px`,
+                  }}
                 >
                   {node.text || '未命名节点'}
                 </span>
@@ -5168,16 +5314,16 @@ export function InspirationCanvas({
             </div>
           ) : null}
 
-          {/* 自由文字专用：字号 */}
+          {/* 自由文字专用：滑块 + 自由输入字号（不限制小范围） */}
           {inspectedObj.kind === 'text' ? (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <span style={{ color: 'var(--text-muted)' }}>字号</span>
               <input
                 type="range"
-                min={12}
-                max={36}
+                min={10}
+                max={96}
                 step={1}
-                value={inspectedObj.item.fontSize}
+                value={Math.min(96, Math.max(10, inspectedObj.item.fontSize))}
                 onChange={(e) =>
                   updateText(scopeKey, inspectedObj.item.id, {
                     fontSize: Number(e.target.value),
@@ -5185,7 +5331,29 @@ export function InspirationCanvas({
                 }
                 className="w-16 cursor-pointer accent-[var(--text-primary)]"
               />
-              <span className="tabular-nums">{inspectedObj.item.fontSize}px</span>
+              <input
+                type="number"
+                min={8}
+                max={240}
+                value={Math.round(inspectedObj.item.fontSize)}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isFinite(val)) return;
+                  updateText(scopeKey, inspectedObj.item.id, {
+                    fontSize: Math.max(8, Math.min(240, val)),
+                  });
+                }}
+                aria-label="输入自由文字字号"
+                className="w-12 rounded-md px-1 py-0.5 text-center text-[11px] tabular-nums outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-base)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <span className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                px
+              </span>
             </div>
           ) : null}
 
@@ -5420,63 +5588,6 @@ export function InspirationCanvas({
         </div>
       ) : null}
 
-      {/* 多选操作浮标（>= 2 个任意元素：整体移动 / 加框归类 / 批量删除） */}
-      {selectedItems.length >= 2 ? (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] backdrop-blur-xl"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-strong)',
-            boxShadow: 'var(--shadow-lg)',
-          }}
-        >
-          <span
-            className="font-medium tabular-nums"
-            style={{ color: 'var(--text-primary)' }}
-          >
-            已选 {selectedItems.length} 个元素
-          </span>
-          <button
-            type="button"
-            onClick={handleCreateGroupFromSelection}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
-            style={{
-              backgroundColor: 'var(--color-stage-bg)',
-              color: 'var(--color-stage)',
-            }}
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            加框归类
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const count = selectedItems.length;
-              for (const item of selectedItems) deleteObjRef(item);
-              setSelectedItems([]);
-              showToast(`已移除选中的 ${count} 个元素`);
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
-            style={{
-              backgroundColor: 'var(--danger-bg)',
-              color: 'var(--danger-color)',
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            批量移除
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedItems([])}
-            className="cursor-pointer rounded-full px-2 py-1 text-[11px]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            取消
-          </button>
-        </div>
-      ) : null}
-
       {/* 左下角独立缩放与全览视角胶囊（参考 Excalidraw / FigJam 经典布局） */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
@@ -5591,8 +5702,40 @@ export function InspirationCanvas({
               {contextMenu.label}
             </div>
             <div className="mt-1 flex flex-col gap-0.5">
+              {selectedItems.length >= 1 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCreateGroupFromSelection();
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--bg-subtle)]"
+                  style={{ color: 'var(--color-stage)' }}
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                  <span>加框归类</span>
+                </button>
+              ) : null}
+
+              {contextMenu.target.kind === 'selection' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    for (const item of selectedItems) deleteObjRef(item);
+                    setSelectedItems([]);
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--danger-bg)]"
+                  style={{ color: 'var(--danger-color)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>移除所选元素</span>
+                </button>
+              ) : null}
+
               {contextMenu.target.kind !== 'group' &&
-              contextMenu.target.kind !== 'link' ? (
+              contextMenu.target.kind !== 'link' &&
+              contextMenu.target.kind !== 'selection' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -5635,33 +5778,36 @@ export function InspirationCanvas({
                 </button>
               ) : null}
 
-              <button
-                type="button"
-                onClick={() => {
-                  const t = contextMenu.target;
-                  setContextMenu(null);
-                  if (t.kind === 'group') {
-                    deleteGroup(scopeKey, t.id);
-                    showToast('已解散分组框（框内元素保留）');
-                  } else if (t.kind === 'link') {
-                    deleteLink(scopeKey, t.id);
-                    showToast('已删除连线');
-                  } else {
-                    deleteObjRef(t);
-                    setSelectedItems((prev) =>
-                      prev.filter((x) => objKey(x) !== objKey(t)),
-                    );
-                    showToast('已删除所选元素');
-                  }
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--danger-bg)]"
-                style={{ color: 'var(--danger-color)' }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>
-                  {contextMenu.target.kind === 'group' ? '解散分组框' : '删除'}
-                </span>
-              </button>
+              {contextMenu.target.kind !== 'selection' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = contextMenu.target;
+                    setContextMenu(null);
+                    if (t.kind === 'group') {
+                      deleteGroup(scopeKey, t.id);
+                      setSelectedGroupId(null);
+                      showToast('已解散分组框（框内元素保留）');
+                    } else if (t.kind === 'link') {
+                      deleteLink(scopeKey, t.id);
+                      showToast('已删除连线');
+                    } else if (t.kind !== 'selection') {
+                      deleteObjRef(t);
+                      setSelectedItems((prev) =>
+                        prev.filter((x) => objKey(x) !== objKey(t)),
+                      );
+                      showToast('已删除所选元素');
+                    }
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium hover:bg-[var(--danger-bg)]"
+                  style={{ color: 'var(--danger-color)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>
+                    {contextMenu.target.kind === 'group' ? '解散分组框' : '删除'}
+                  </span>
+                </button>
+              ) : null}
             </div>
           </motion.div>
         ) : null}

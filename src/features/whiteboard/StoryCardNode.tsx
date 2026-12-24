@@ -116,6 +116,7 @@ const FS_STATUS_BADGE: Record<
 function StoryCardNodeComponent({
   data,
   selected,
+  dragging,
   width,
   height,
 }: NodeProps<StoryCardNodeType>) {
@@ -259,7 +260,9 @@ function StoryCardNodeComponent({
   return (
     <div
       ref={cardRef}
-      className="group relative flex h-full w-full min-w-[185px] flex-col rounded-[16px] px-3.5 py-3 transition-[box-shadow,border-color,opacity] duration-150 select-none"
+      className={`group relative flex h-full w-full min-w-[185px] flex-col rounded-[16px] px-3.5 py-3 select-none ${
+        dragging ? '' : 'transition-[box-shadow,border-color,opacity] duration-150'
+      }`}
       style={{
         backgroundColor: 'var(--bg-surface)',
         border: isResizing

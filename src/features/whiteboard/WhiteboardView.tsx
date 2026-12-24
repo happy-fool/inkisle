@@ -468,12 +468,19 @@ function WhiteboardCanvas() {
     category: StoryCardCategory;
     title: string;
   } | null>(null);
+  const [selectionContextMenu, setSelectionContextMenu] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
 
   useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    if (!contextMenu && !selectionContextMenu) return;
+    const close = () => {
+      setContextMenu(null);
+      setSelectionContextMenu(null);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setContextMenu(null);
+      if (e.key === 'Escape') close();
     };
     window.addEventListener('mousedown', close);
     window.addEventListener('keydown', onKey);
@@ -481,7 +488,7 @@ function WhiteboardCanvas() {
       window.removeEventListener('mousedown', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [contextMenu]);
+  }, [contextMenu, selectionContextMenu]);
 
   useEffect(() => {
     if (boardItemPickerNonce > 0) {
@@ -905,13 +912,9 @@ function WhiteboardCanvas() {
     [book, setNodeSize],
   );
 
-  // 拖拽中的节点实时坐标与 dragging 状态覆写层（保留 measured 尺寸，彻底消除 React Flow 拖拽闪烁）
-  const [dragPosOverrides, setDragPosOverrides] = useState<
-    Record<string, { x: number; y: number; dragging: boolean }>
-  >({});
-  const dragPosOverridesRef = useRef<
-    Record<string, { x: number; y: number; dragging: boolean }>
-  >({});
+  // 本地受控节点态：拖拽期间直接由 applyNodeChanges 增量更新单个节点，保持其余节点引用不变，彻底消除黏滞感与闪烁
+  const [flowNodes, setFlowNodes] = useState<BoardFlowNode[]>([]);
+  const draggingIdsRef = useRef<Set<string>>(new Set());
   const nodeMeasuredRef = useRef<
     Map<string, { width?: number; height?: number }>
   >(new Map());
@@ -1124,24 +1127,26 @@ function WhiteboardCanvas() {
     showToast,
   ]);
 
-  // 轻量级叠加拖拽中的瞬时位移 + 保留 React Flow measured 与 dragging 态，杜绝逐帧重测与 GPU 闪烁
-  const flowNodes: BoardFlowNode[] = useMemo(() => {
-    const measuredMap = nodeMeasuredRef.current;
-    const hasOverrides = Object.keys(dragPosOverrides).length > 0;
-    if (!hasOverrides && measuredMap.size === 0) return baseFlowNodes;
-    return baseFlowNodes.map((node) => {
-      const ov = dragPosOverrides[node.id];
-      const measured = measuredMap.get(node.id);
-      if (!ov && !measured) return node;
-      return {
-        ...node,
-        ...(measured ? { measured } : {}),
-        ...(ov
-          ? { position: { x: ov.x, y: ov.y }, dragging: ov.dragging }
-          : {}),
-      };
+  // 将 store 派生的 baseFlowNodes 同步至 flowNodes（保留已有 measured 与拖拽中节点的实时坐标）
+  useEffect(() => {
+    setFlowNodes((prev) => {
+      const prevById = new Map(prev.map((n) => [n.id, n]));
+      return baseFlowNodes.map((node) => {
+        const old = prevById.get(node.id);
+        const measured = old?.measured ?? nodeMeasuredRef.current.get(node.id);
+        const isDragging = draggingIdsRef.current.has(node.id);
+        if (isDragging && old) {
+          return {
+            ...node,
+            position: old.position,
+            dragging: true,
+            ...(measured ? { measured } : {}),
+          };
+        }
+        return measured ? { ...node, measured } : node;
+      });
     });
-  }, [baseFlowNodes, dragPosOverrides]);
+  }, [baseFlowNodes]);
 
   // 映射为 React Flow Edges（叠加设定双链关系自动投影）
   const flowEdges: RelationEdgeType[] = useMemo(() => {
@@ -1272,7 +1277,7 @@ function WhiteboardCanvas() {
 
   const handleNodesChange: OnNodesChange<BoardFlowNode> = useCallback(
     (changes) => {
-      // 0. 缓存节点实测尺寸（防止 controlled nodes 重建时丢失 measured 导致闪烁重测）
+      // 0. 缓存节点实测尺寸（防止同步重建时丢失 measured）
       const dimChanges = changes.getByType('dimensions');
       if (dimChanges.length > 0) {
         for (const ch of dimChanges) {
@@ -1295,24 +1300,17 @@ function WhiteboardCanvas() {
         });
       }
 
-      // 2. 位置变化：拖拽中保持 dragging:true 且永不因缺失 position 误删覆写；仅在 dragging===false 时一次性落盘
+      // 2. 先通过 React Flow 原生增量 applyNodeChanges 立即更新受影响节点（零黏滞感）
       const positionChanges = changes.getByType('position');
-      if (positionChanges.length === 0) return;
-
-      const nextOverrides: Record<
-        string,
-        { x: number; y: number; dragging: boolean }
-      > = {
-        ...dragPosOverridesRef.current,
-      };
+      const groupChildMoveMap = new Map<string, { x: number; y: number }>();
       const commitPositions: Array<{ id: string; x: number; y: number }> = [];
       const commitGroups: Array<{ id: string; x: number; y: number }> = [];
-      let overridesTouched = false;
 
       for (const change of positionChanges) {
         if (change.id.startsWith('group-') && book) {
           const gid = change.id.slice('group-'.length);
           if (change.dragging === true) {
+            draggingIdsRef.current.add(change.id);
             if (!change.position) continue;
             let base = groupDragBaseRef.current[gid];
             if (!base) {
@@ -1331,32 +1329,27 @@ function WhiteboardCanvas() {
                     cy <= prevGrp.y + prevGrp.height
                   ) {
                     childOrigins.push({ id: bn.id, x: bn.x, y: bn.y });
+                    draggingIdsRef.current.add(bn.id);
                   }
                 }
                 base = { origX: prevGrp.x, origY: prevGrp.y, childOrigins };
                 groupDragBaseRef.current[gid] = base;
               }
             }
-            nextOverrides[change.id] = {
-              x: change.position.x,
-              y: change.position.y,
-              dragging: true,
-            };
             if (base) {
               const dx = change.position.x - base.origX;
               const dy = change.position.y - base.origY;
               for (const child of base.childOrigins) {
-                nextOverrides[child.id] = {
+                groupChildMoveMap.set(child.id, {
                   x: child.x + dx,
                   y: child.y + dy,
-                  dragging: true,
-                };
+                });
               }
             }
-            overridesTouched = true;
           } else if (change.dragging === false) {
-            const finalPos = change.position ?? nextOverrides[change.id];
+            draggingIdsRef.current.delete(change.id);
             const base = groupDragBaseRef.current[gid];
+            const finalPos = change.position;
             if (finalPos) {
               commitGroups.push({
                 id: gid,
@@ -1367,47 +1360,36 @@ function WhiteboardCanvas() {
                 const dx = finalPos.x - base.origX;
                 const dy = finalPos.y - base.origY;
                 for (const child of base.childOrigins) {
+                  draggingIdsRef.current.delete(child.id);
                   commitPositions.push({
                     id: child.id,
                     x: Math.round(child.x + dx),
                     y: Math.round(child.y + dy),
                   });
-                  delete nextOverrides[child.id];
                 }
+              }
+            } else if (base) {
+              for (const child of base.childOrigins) {
+                draggingIdsRef.current.delete(child.id);
               }
             }
             delete groupDragBaseRef.current[gid];
-            if (change.id in nextOverrides) {
-              delete nextOverrides[change.id];
-              overridesTouched = true;
-            }
           }
           continue;
         }
 
         if (change.dragging === true) {
-          if (change.position) {
-            nextOverrides[change.id] = {
-              x: change.position.x,
-              y: change.position.y,
-              dragging: true,
-            };
-            overridesTouched = true;
-          }
+          draggingIdsRef.current.add(change.id);
         } else if (change.dragging === false) {
-          const finalPos = change.position ?? nextOverrides[change.id];
-          if (finalPos) {
+          draggingIdsRef.current.delete(change.id);
+          if (change.position) {
             commitPositions.push({
               id: change.id,
-              x: Math.round(finalPos.x),
-              y: Math.round(finalPos.y),
+              x: Math.round(change.position.x),
+              y: Math.round(change.position.y),
             });
           }
-          if (change.id in nextOverrides) {
-            delete nextOverrides[change.id];
-            overridesTouched = true;
-          }
-        } else if (change.position && !(change.id in nextOverrides)) {
+        } else if (change.position && !draggingIdsRef.current.has(change.id)) {
           commitPositions.push({
             id: change.id,
             x: Math.round(change.position.x),
@@ -1416,7 +1398,63 @@ function WhiteboardCanvas() {
         }
       }
 
-      // 先提交最终坐标至 store，再清理覆写层（同帧合批渲染，绝不出现松手回弹闪烁）
+      const posUpdateMap = new Map<
+        string,
+        { position?: { x: number; y: number }; dragging?: boolean }
+      >();
+      for (const ch of positionChanges) {
+        posUpdateMap.set(ch.id, {
+          position: ch.position,
+          dragging: ch.dragging,
+        });
+      }
+      const dimUpdateMap = new Map<
+        string,
+        { width?: number; height?: number }
+      >();
+      for (const ch of dimChanges) {
+        if (ch.dimensions) dimUpdateMap.set(ch.id, ch.dimensions);
+      }
+      const selUpdateMap = new Map<string, boolean>();
+      for (const ch of selectChanges) {
+        selUpdateMap.set(ch.id, ch.selected);
+      }
+
+      if (
+        posUpdateMap.size > 0 ||
+        groupChildMoveMap.size > 0 ||
+        dimUpdateMap.size > 0 ||
+        selUpdateMap.size > 0
+      ) {
+        setFlowNodes((prev) =>
+          prev.map((n): BoardFlowNode => {
+            const pUpd = posUpdateMap.get(n.id);
+            const gMoved = groupChildMoveMap.get(n.id);
+            const dUpd = dimUpdateMap.get(n.id);
+            const sUpd = selUpdateMap.get(n.id);
+            if (!pUpd && !gMoved && !dUpd && sUpd === undefined) {
+              return n;
+            }
+            const nextPos = gMoved ?? pUpd?.position ?? n.position;
+            const nextDragging = gMoved
+              ? true
+              : pUpd?.dragging !== undefined
+                ? pUpd.dragging
+                : n.dragging;
+            const nextMeasured = dUpd ?? n.measured;
+            const nextSelected = sUpd !== undefined ? sUpd : n.selected;
+            return {
+              ...n,
+              position: nextPos,
+              dragging: nextDragging,
+              ...(nextMeasured ? { measured: nextMeasured } : {}),
+              selected: nextSelected,
+            };
+          }),
+        );
+      }
+
+      // 松手时再一次性落盘
       if (book && commitGroups.length > 0) {
         for (const g of commitGroups) {
           updateGroupFrame(book.id, g.id, { x: g.x, y: g.y });
@@ -1429,11 +1467,6 @@ function WhiteboardCanvas() {
         const finalUpdates = Array.from(dedup.values());
         updateBoardNodePositionsLocal(finalUpdates);
         scheduleNodePersist(finalUpdates.map((p) => p.id));
-      }
-
-      if (overridesTouched) {
-        dragPosOverridesRef.current = nextOverrides;
-        setDragPosOverrides(nextOverrides);
       }
     },
     [
@@ -1905,17 +1938,34 @@ function WhiteboardCanvas() {
         onNodesChange={handleNodesChange}
         onNodeDragStop={flushDirtyNodes}
         onConnect={(conn) => void handleConnect(conn)}
+        nodeDragThreshold={2}
         selectionKeyCode="Control"
         multiSelectionKeyCode="Control"
         selectionMode={SelectionMode.Partial}
+        onSelectionContextMenu={(event) => {
+          event.preventDefault();
+          if (selectedCardNodeIds.length > 0) {
+            setContextMenu(null);
+            setSelectionContextMenu({ x: event.clientX, y: event.clientY });
+          }
+        }}
+        onPaneContextMenu={(event) => {
+          if (selectedCardNodeIds.length > 0) {
+            event.preventDefault();
+            setContextMenu(null);
+            setSelectionContextMenu({ x: event.clientX, y: event.clientY });
+          }
+        }}
         onNodeClick={(event, node) => {
           setContextMenu(null);
+          setSelectionContextMenu(null);
           if (node.type === 'groupFrame') return;
           if (event.ctrlKey || event.metaKey) return;
           setFocusedNodeId((prev) => (prev === node.id ? null : node.id));
         }}
         onNodeContextMenu={(event, node) => {
           event.preventDefault();
+          setSelectionContextMenu(null);
           if (node.type === 'groupFrame') return;
           const d = node.data as StoryCardNodeType['data'] | undefined;
           if (!d) return;
@@ -1931,10 +1981,12 @@ function WhiteboardCanvas() {
         }}
         onEdgeClick={(_event, edge) => {
           setContextMenu(null);
+          setSelectionContextMenu(null);
           handleOpenEdgeModal(edge.id);
         }}
         onPaneClick={() => {
           setContextMenu(null);
+          setSelectionContextMenu(null);
           setFocusedNodeId(null);
           setSelectedNodeIds([]);
         }}
@@ -2457,61 +2509,6 @@ function WhiteboardCanvas() {
         </div>
       </div>
 
-      {/* Ctrl+拖动框选多选浮标（整体移动 / 加框归类 / 批量从白板剔除） */}
-      {selectedCardNodeIds.length >= 1 ? (
-        <div className="pointer-events-none absolute right-0 bottom-14 left-0 z-30 flex justify-center px-4">
-          <div
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] backdrop-blur-md"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-strong)',
-              boxShadow: 'var(--shadow-lg)',
-            }}
-          >
-            <span
-              className="font-medium tabular-nums"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              已选 {selectedCardNodeIds.length} 张卡片
-            </span>
-            <button
-              type="button"
-              onClick={handleGroupSelectedCards}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
-              style={{
-                backgroundColor: 'var(--color-char-bg)',
-                color: 'var(--color-char)',
-              }}
-            >
-              <FolderPlus className="h-3.5 w-3.5" />
-              加框归类
-            </button>
-            {activeBoard.mode === 'curated' ? (
-              <button
-                type="button"
-                onClick={handleBatchExcludeSelectedCards}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
-                style={{
-                  backgroundColor: 'var(--color-lore-bg)',
-                  color: 'var(--color-lore)',
-                }}
-              >
-                <EyeOff className="h-3.5 w-3.5" />
-                批量剔除
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setSelectedNodeIds([])}
-              className="cursor-pointer rounded-full px-2 py-1 text-[11px]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              取消
-            </button>
-          </div>
-        </div>
-      ) : null}
-
       {/* 底部中央统计与聚焦溯源状态条 */}
       <div className="pointer-events-none absolute right-0 bottom-4 left-0 z-20 flex justify-center px-4">
         <div
@@ -2975,6 +2972,68 @@ function WhiteboardCanvas() {
         onClose={() => setItemPickerOpen(false)}
       />
 
+      {/* 框选多选右键菜单（右键直接加框归类 / 批量剔除） */}
+      <AnimatePresence>
+        {selectionContextMenu && selectedCardNodeIds.length > 0 ? (
+          <motion.div
+            key="board-selection-context-menu"
+            initial={{ opacity: 0, scale: 0.94, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: -2 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed z-50 w-[196px] overflow-hidden rounded-[14px] p-1.5 backdrop-blur-xl"
+            style={{
+              left: Math.min(
+                selectionContextMenu.x,
+                typeof window !== 'undefined'
+                  ? window.innerWidth - 208
+                  : selectionContextMenu.x,
+              ),
+              top: Math.min(
+                selectionContextMenu.y,
+                typeof window !== 'undefined'
+                  ? window.innerHeight - 140
+                  : selectionContextMenu.y,
+              ),
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-strong)',
+              boxShadow: 'var(--shadow-lg)',
+            }}
+          >
+            <div className="flex flex-col gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  handleGroupSelectedCards();
+                  setSelectionContextMenu(null);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors hover:bg-[var(--bg-subtle)]"
+                style={{ color: 'var(--color-char)' }}
+              >
+                <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                <span>加框归类</span>
+              </button>
+              {activeBoard.mode === 'curated' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleBatchExcludeSelectedCards();
+                    setSelectionContextMenu(null);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors hover:bg-[var(--bg-subtle)]"
+                  style={{ color: 'var(--color-lore)' }}
+                >
+                  <EyeOff className="h-3.5 w-3.5 shrink-0" />
+                  <span>批量从白板剔除</span>
+                </button>
+              ) : null}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
       {/* 卡片右键菜单（从白板剔除 / 查看详情 / 移入回收站） */}
       <AnimatePresence>
         {contextMenu ? (
@@ -3012,6 +3071,21 @@ function WhiteboardCanvas() {
             </div>
 
             <div className="mt-1 flex flex-col gap-0.5">
+              {selectedCardNodeIds.length >= 1 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleGroupSelectedCards();
+                    setContextMenu(null);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors hover:bg-[var(--bg-subtle)]"
+                  style={{ color: 'var(--color-char)' }}
+                >
+                  <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                  <span>将所选卡片加框归类</span>
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 onClick={() => {

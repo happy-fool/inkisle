@@ -1,4 +1,6 @@
 import { getVersion } from '@tauri-apps/api/app';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { create } from 'zustand';
@@ -47,6 +49,7 @@ let pendingNativeUpdate: Update | null = null;
 
 interface UpdateState {
   currentVersion: string;
+  isPortable: boolean;
   autoCheckEnabled: boolean;
   status: UpdateStatus;
   latestVersion: string | null;
@@ -54,6 +57,7 @@ interface UpdateState {
   releaseDate: string | null;
   releaseUrl: string;
   androidApkUrl: string | null;
+  portableExeUrl: string | null;
   canNativeInstall: boolean;
   downloadProgress: number;
   downloadedBytes: number;
@@ -73,6 +77,7 @@ async function fetchGitHubLatestRelease(): Promise<{
   url: string;
   publishedAt: string | null;
   apkUrl: string | null;
+  portableExeUrl: string | null;
 } | null> {
   const resp = await fetch(GITHUB_LATEST_RELEASE_API, {
     headers: {
@@ -95,17 +100,25 @@ async function fetchGitHubLatestRelease(): Promise<{
       a.name.toLowerCase().endsWith('.apk') &&
       typeof a.browser_download_url === 'string',
   );
+  const portableAsset = (data.assets ?? []).find(
+    (a) =>
+      typeof a.name === 'string' &&
+      a.name.toLowerCase().endsWith('_portable.exe') &&
+      typeof a.browser_download_url === 'string',
+  );
   return {
     version,
     notes: (data.body ?? '').trim(),
     url: data.html_url || GITHUB_RELEASES_URL,
     publishedAt: data.published_at ?? null,
     apkUrl: apkAsset?.browser_download_url ?? null,
+    portableExeUrl: portableAsset?.browser_download_url ?? null,
   };
 }
 
 export const useUpdateStore = create<UpdateState>()((set, get) => ({
   currentVersion: APP_FALLBACK_VERSION,
+  isPortable: false,
   autoCheckEnabled: readInitialAutoCheck(),
   status: 'idle',
   latestVersion: null,
@@ -113,6 +126,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   releaseDate: null,
   releaseUrl: GITHUB_RELEASES_URL,
   androidApkUrl: null,
+  portableExeUrl: null,
   canNativeInstall: false,
   downloadProgress: 0,
   downloadedBytes: 0,
@@ -123,11 +137,18 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   initVersion: async () => {
     if (isTauriRuntime()) {
       try {
-        const ver = await getVersion();
-        if (ver) {
-          set({ currentVersion: ver });
-          return ver;
-        }
+        const [ver, dist] = await Promise.all([
+          getVersion().catch(() => ''),
+          invoke<{ isPortable?: boolean }>('app_runtime_distribution').catch(
+            () => ({ isPortable: false }),
+          ),
+        ]);
+        const nextVer = ver || get().currentVersion;
+        set({
+          currentVersion: nextVer,
+          isPortable: Boolean(dist?.isPortable),
+        });
+        return nextVer;
       } catch {
         // 使用 package.json 版本回退
       }
@@ -152,9 +173,10 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
     });
 
     const isDesktopTauri = isTauriRuntime() && !isAndroidRuntime();
+    const isPortable = get().isPortable;
 
-    // 1. 桌面端优先尝试 Tauri 官方签名自动更新通道（latest.json + Ed25519 验签）
-    if (isDesktopTauri) {
+    // 1. 桌面安装版（NSIS/MSI）优先走 Tauri 官方签名自动更新通道（便携版跳过 NSIS 避免装出双份副本）
+    if (isDesktopTauri && !isPortable) {
       try {
         const update = await check();
         if (update && compareSemver(update.version, currentVer) > 0) {
@@ -210,7 +232,8 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
           releaseDate: remote.publishedAt,
           releaseUrl: remote.url,
           androidApkUrl: remote.apkUrl,
-          canNativeInstall: false,
+          portableExeUrl: remote.portableExeUrl,
+          canNativeInstall: Boolean(isPortable && remote.portableExeUrl),
           lastCheckedAt: Date.now(),
           errorMessage: null,
         });
@@ -222,6 +245,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
           releaseDate: remote.publishedAt,
           releaseUrl: remote.url,
           androidApkUrl: remote.apkUrl,
+          portableExeUrl: remote.portableExeUrl,
           canNativeInstall: false,
           lastCheckedAt: Date.now(),
           errorMessage: null,
@@ -245,6 +269,50 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   },
 
   installNativeUpdate: async () => {
+    // Windows 便携版：走专用原地替换自更新通道，直接替换当前便携 exe 并自动重启
+    if (get().isPortable) {
+      const url = get().portableExeUrl;
+      if (!url) return;
+      set({
+        status: 'downloading',
+        downloadProgress: 0,
+        downloadedBytes: 0,
+        totalBytes: 0,
+        errorMessage: null,
+      });
+
+      let unlisten: (() => void) | null = null;
+      try {
+        unlisten = await listen<{
+          downloaded: number;
+          total: number;
+          percent: number;
+        }>('portable-update-progress', (ev) => {
+          set({
+            downloadedBytes: ev.payload.downloaded,
+            totalBytes: ev.payload.total,
+            downloadProgress: ev.payload.percent,
+          });
+        });
+        await invoke('portable_self_update', { downloadUrl: url });
+        set({ status: 'ready', downloadProgress: 100 });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : typeof err === 'string'
+              ? err
+              : '便携版下载或替换失败，可点击右侧按钮手动下载新版便携 exe';
+        set({
+          status: 'error',
+          errorMessage: msg,
+        });
+      } finally {
+        unlisten?.();
+      }
+      return;
+    }
+
     const update = pendingNativeUpdate;
     if (!update) return;
     set({

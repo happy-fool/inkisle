@@ -59,12 +59,14 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
   const showToast = useUiStore((s) => s.showToast);
 
   const currentVersion = useUpdateStore((s) => s.currentVersion);
+  const isPortable = useUpdateStore((s) => s.isPortable);
   const autoCheckEnabled = useUpdateStore((s) => s.autoCheckEnabled);
   const status = useUpdateStore((s) => s.status);
   const latestVersion = useUpdateStore((s) => s.latestVersion);
   const releaseNotes = useUpdateStore((s) => s.releaseNotes);
   const releaseUrl = useUpdateStore((s) => s.releaseUrl);
   const androidApkUrl = useUpdateStore((s) => s.androidApkUrl);
+  const portableExeUrl = useUpdateStore((s) => s.portableExeUrl);
   const canNativeInstall = useUpdateStore((s) => s.canNativeInstall);
   const downloadProgress = useUpdateStore((s) => s.downloadProgress);
   const downloadedBytes = useUpdateStore((s) => s.downloadedBytes);
@@ -77,8 +79,11 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
   const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
   const installNativeUpdate = useUpdateStore((s) => s.installNativeUpdate);
 
-  const platformLabel = getRuntimePlatformLabel();
+  const platformLabel = isPortable
+    ? 'Windows 便携版'
+    : getRuntimePlatformLabel();
   const isAndroid = isAndroidRuntime();
+  const latestLocalEntry = CHANGELOG_ENTRIES[0]!;
 
   useEffect(() => {
     if (!open) return;
@@ -262,14 +267,20 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
                       }}
                     >
                       <Download className="h-3.5 w-3.5" />
-                      立即下载并重启更新
+                      {isPortable
+                        ? '原地替换便携版并重启'
+                        : '立即下载并重启更新'}
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() =>
                         void openExternalUrl(
-                          isAndroid && androidApkUrl ? androidApkUrl : releaseUrl,
+                          isAndroid && androidApkUrl
+                            ? androidApkUrl
+                            : isPortable && portableExeUrl
+                              ? portableExeUrl
+                              : releaseUrl,
                         )
                       }
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-90"
@@ -281,9 +292,24 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
                       <Download className="h-3.5 w-3.5" />
                       {isAndroid && androidApkUrl
                         ? '下载新版 APK'
-                        : '前往 Release 下载'}
+                        : isPortable && portableExeUrl
+                          ? '下载新版便携版'
+                          : '前往 Release 下载'}
                     </button>
                   )
+                ) : status === 'error' && isPortable && portableExeUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => void openExternalUrl(portableExeUrl)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--text-primary)',
+                      color: 'var(--bg-surface)',
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    手动下载新版便携版
+                  </button>
                 ) : null}
 
                 <button
@@ -468,7 +494,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             </div>
           </section>
 
-          {/* 3. 版本更新介绍 */}
+          {/* 3. 最新版本更新介绍（仅展示最新版本，保持页面简洁清爽） */}
           <section className="flex flex-col gap-2.5">
             <div className="flex items-center gap-1.5">
               <History
@@ -479,66 +505,49 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
                 className="text-[12.5px] font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
-                版本更新介绍
+                最新版本更新介绍
               </span>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {CHANGELOG_ENTRIES.map((entry, idx) => (
-                <div
-                  key={entry.version}
-                  className="rounded-[16px] p-3.5"
-                  style={{
-                    backgroundColor: 'var(--bg-base)',
-                    border:
-                      idx === 0
-                        ? '1px solid var(--border-strong)'
-                        : '1px solid var(--border-subtle)',
-                  }}
-                >
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-                        style={{
-                          backgroundColor:
-                            idx === 0
-                              ? 'var(--text-primary)'
-                              : 'var(--bg-subtle)',
-                          color:
-                            idx === 0
-                              ? 'var(--bg-surface)'
-                              : 'var(--text-secondary)',
-                        }}
-                      >
-                        v{entry.version}
-                      </span>
-                      <span
-                        className="text-[13px] font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {entry.title}
-                      </span>
-                    </div>
-                    <span
-                      className="text-[11px] tabular-nums"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {entry.date}
-                    </span>
-                  </div>
-                  <ul className="m-0 flex flex-col gap-1 pl-4 text-[12px] leading-relaxed">
-                    {entry.highlights.map((item) => (
-                      <li
-                        key={item}
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
+            <div
+              className="rounded-[16px] p-3.5"
+              style={{
+                backgroundColor: 'var(--bg-base)',
+                border: '1px solid var(--border-strong)',
+              }}
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--text-primary)',
+                      color: 'var(--bg-surface)',
+                    }}
+                  >
+                    v{latestLocalEntry.version}
+                  </span>
+                  <span
+                    className="text-[13px] font-semibold"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {latestLocalEntry.title}
+                  </span>
                 </div>
-              ))}
+                <span
+                  className="text-[11px] tabular-nums"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {latestLocalEntry.date}
+                </span>
+              </div>
+              <ul className="m-0 flex flex-col gap-1 pl-4 text-[12px] leading-relaxed">
+                {latestLocalEntry.highlights.map((item) => (
+                  <li key={item} style={{ color: 'var(--text-secondary)' }}>
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
           </section>
         </div>

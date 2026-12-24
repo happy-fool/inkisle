@@ -162,6 +162,8 @@ export function SettingsModal({
   const toggleInlineHighlights = useUiStore((s) => s.toggleInlineHighlights);
   const inlineHighlightStyle = useUiStore((s) => s.inlineHighlightStyle);
   const setInlineHighlightStyle = useUiStore((s) => s.setInlineHighlightStyle);
+  const showDrawerCardContent = useUiStore((s) => s.showDrawerCardContent);
+  const toggleDrawerCardContent = useUiStore((s) => s.toggleDrawerCardContent);
   const typewriterMode = useUiStore((s) => s.typewriterMode);
   const toggleTypewriterMode = useUiStore((s) => s.toggleTypewriterMode);
   const microOutlineOpen = useUiStore((s) => s.microOutlineOpen);
@@ -851,6 +853,33 @@ export function SettingsModal({
                         className="text-[13px] font-semibold"
                         style={{ color: 'var(--text-primary)' }}
                       >
+                        右侧边栏卡片显示具体内容
+                      </div>
+                      <div
+                        className="mt-0.5 text-[11px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        关闭后右侧关联抽屉仅展示词条标题与定位（点击单卡可临时展开），大幅节省侧栏空间
+                      </div>
+                    </div>
+                    <SettingToggle
+                      checked={showDrawerCardContent}
+                      label="切换右侧边栏卡片显示具体内容"
+                      onChange={(next) => toggleDrawerCardContent(next)}
+                    />
+                  </div>
+
+                  <div
+                    className="h-px"
+                    style={{ backgroundColor: 'var(--border-subtle)' }}
+                  />
+
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div
+                        className="text-[13px] font-semibold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
                         打字机居中模式
                       </div>
                       <div
@@ -961,8 +990,8 @@ export function SettingsModal({
                     color: 'var(--color-lore)',
                   }}
                 >
-                  提示：在正文中输入 <strong>[[</strong> 可像 Obsidian
-                  一样实时搜索并插入任意角色、地点、设定、伏笔或章节的双向引用链接，点击词条即可直接跳转，并自动汇入「设定 → 谱系图谱」。
+                  提示：在「设定档案」中输入 <strong>[[</strong> 可像 Obsidian
+                  一样实时联想并插入其他角色、地点、设定或章节的双向引用链接，点击词条徽章即可直接跳转，并自动汇入「设定 → 谱系图谱」。
                 </div>
               </div>
             ) : null}

@@ -169,6 +169,8 @@ export interface InspirationMindMapNode {
   collapsed?: boolean;
   colorToken: InspirationColorToken;
   customColor?: string;
+  fontSize?: number;
+  textColor?: string;
   layoutDir?: MindMapLayoutDir;
 }
 
@@ -409,6 +411,10 @@ interface InspirationBoardState {
     dx: number,
     dy: number,
     includeDescendants?: boolean,
+  ) => void;
+  batchMoveMindMapNodes: (
+    scopeKey: string,
+    moves: Array<{ id: string; x: number; y: number }>,
   ) => void;
   batchTranslate: (scopeKey: string, payload: BatchTranslatePayload) => void;
 
@@ -755,6 +761,22 @@ export const useInspirationBoardStore = create<InspirationBoardState>()(
           if (targets.has(item.id)) {
             item.x = Math.round(item.x + dx);
             item.y = Math.round(item.y + dy);
+          }
+        }
+      });
+      scheduleInspirationPersist(get().byScopeKey);
+    },
+
+    batchMoveMindMapNodes: (scopeKey, moves) => {
+      if (moves.length === 0) return;
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const byId = new Map(moves.map((m) => [m.id, m]));
+        for (const item of board.mindMaps!) {
+          const mv = byId.get(item.id);
+          if (mv) {
+            item.x = Math.round(mv.x);
+            item.y = Math.round(mv.y);
           }
         }
       });

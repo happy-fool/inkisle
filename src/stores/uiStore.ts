@@ -141,6 +141,13 @@ const INLINE_HIGHLIGHT_STYLE_KEY = 'inkisle_highlight_style_v1';
 const MINI_AOT_KEY = 'inkisle_mini_aot_v1';
 const MINI_SIZE_KEY = 'inkisle_mini_size_v1';
 const TOOLBAR_VISIBILITY_KEY = 'inkisle_toolbar_visibility_v1';
+const DRAWER_CARD_CONTENT_KEY = 'inkisle_drawer_card_content_v1';
+
+function readInitialDrawerCardContent(): boolean {
+  if (typeof window === 'undefined') return true;
+  const raw = window.localStorage.getItem(DRAWER_CARD_CONTENT_KEY);
+  return raw === null ? true : raw === '1';
+}
 
 function readInitialToolbarVisibility(): Record<ToolbarItemKey, boolean> {
   if (typeof window === 'undefined') return { ...DEFAULT_TOOLBAR_VISIBILITY };
@@ -221,6 +228,7 @@ interface UiState {
   typewriterMode: boolean;
   showInlineHighlights: boolean;
   inlineHighlightStyle: InlineHighlightStyle;
+  showDrawerCardContent: boolean;
   bookshelfModalOpen: boolean;
   themeModalOpen: boolean;
   exportModalOpen: boolean;
@@ -264,6 +272,7 @@ interface UiState {
   toggleTypewriterMode: (force?: boolean) => void;
   toggleInlineHighlights: (force?: boolean) => void;
   setInlineHighlightStyle: (style: InlineHighlightStyle) => void;
+  toggleDrawerCardContent: (force?: boolean) => void;
   setBookshelfModalOpen: (open: boolean) => void;
   setThemeModalOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean, tab?: 'export' | 'import') => void;
@@ -311,6 +320,7 @@ export const useUiStore = create<UiState>()(
     typewriterMode: false,
     showInlineHighlights: readInitialInlineHighlight(),
     inlineHighlightStyle: readInitialHighlightStyle(),
+    showDrawerCardContent: readInitialDrawerCardContent(),
     bookshelfModalOpen: false,
     themeModalOpen: false,
     exportModalOpen: false,
@@ -502,6 +512,19 @@ export const useUiStore = create<UiState>()(
         if (typeof window !== 'undefined') {
           window.localStorage.setItem(INLINE_HIGHLIGHT_STYLE_KEY, style);
           window.localStorage.setItem(INLINE_HIGHLIGHT_KEY, '1');
+        }
+      });
+    },
+
+    toggleDrawerCardContent: (force) => {
+      set((state) => {
+        const next = force !== undefined ? force : !state.showDrawerCardContent;
+        state.showDrawerCardContent = next;
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(
+            DRAWER_CARD_CONTENT_KEY,
+            next ? '1' : '0',
+          );
         }
       });
     },

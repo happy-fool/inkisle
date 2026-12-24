@@ -47,8 +47,11 @@ function GroupFrameNodeComponent({
       style={{
         backgroundColor: col.bg,
         border: selected
-          ? `2px dashed ${col.color}`
+          ? `2px solid ${col.color}`
           : `1.5px dashed ${col.color}`,
+        boxShadow: selected
+          ? `0 0 0 3px color-mix(in srgb, ${col.color} 22%, transparent), var(--shadow-md)`
+          : 'none',
       }}
     >
       <NodeResizer
@@ -95,7 +98,7 @@ function GroupFrameNodeComponent({
               setDraft(data.title);
               setEditing(true);
             }}
-            title="双击修改分组名称，拖动可移动整组卡片"
+            title="点击选中可更换颜色与调整大小，双击修改名称"
             className="font-serif-literary truncate text-[13.5px] font-semibold"
             style={{ color: col.color }}
           >
@@ -103,33 +106,44 @@ function GroupFrameNodeComponent({
           </span>
         )}
 
-        <div
-          className="nodrag flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {COLOR_KEYS.map((tk) => (
-            <button
-              key={tk}
-              type="button"
-              onClick={() => data.onChangeColor(data.groupId, tk)}
-              title={INSPIRATION_COLORS[tk].label}
-              className="h-3 w-3 cursor-pointer rounded-full transition-transform hover:scale-125"
-              style={{
-                backgroundColor: INSPIRATION_COLORS[tk].color,
-                opacity: data.colorToken === tk ? 1 : 0.45,
-              }}
-            />
-          ))}
-          <button
-            type="button"
-            onClick={() => data.onDelete(data.groupId)}
-            title="解散分组框（不影响卡片与设定）"
-            className="ml-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-surface)]"
-            style={{ color: col.color }}
+        {selected ? (
+          <div
+            className="nodrag flex shrink-0 items-center gap-1 rounded-full px-2 py-1 backdrop-blur-md"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--shadow-sm)',
+            }}
+            onClick={(e) => e.stopPropagation()}
           >
-            <X className="h-3 w-3" />
-          </button>
-        </div>
+            {COLOR_KEYS.map((tk) => (
+              <button
+                key={tk}
+                type="button"
+                onClick={() => data.onChangeColor(data.groupId, tk)}
+                title={INSPIRATION_COLORS[tk].label}
+                className="h-3.5 w-3.5 cursor-pointer rounded-full transition-transform hover:scale-125"
+                style={{
+                  backgroundColor: INSPIRATION_COLORS[tk].color,
+                  boxShadow:
+                    data.colorToken === tk
+                      ? '0 0 0 1.5px var(--bg-surface), 0 0 0 3px var(--text-primary)'
+                      : 'none',
+                  opacity: data.colorToken === tk ? 1 : 0.65,
+                }}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => data.onDelete(data.groupId)}
+              title="解散分组框（不影响卡片与设定）"
+              className="ml-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-subtle)]"
+              style={{ color: col.color }}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
