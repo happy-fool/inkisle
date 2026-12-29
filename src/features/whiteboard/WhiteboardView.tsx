@@ -2076,11 +2076,11 @@ function WhiteboardCanvas() {
         </button>
       </div>
 
-      {/* 顶部悬浮毛玻璃工具栏（平板/桌面全功能） */}
-      <div className="pointer-events-none absolute top-3.5 right-3.5 left-3.5 z-20 hidden flex-wrap items-center justify-between gap-2.5 md:flex">
+      {/* 顶部悬浮毛玻璃工具栏（平板/桌面全功能，自适应窗口宽度防止挤压重叠） */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 hidden flex-wrap items-start justify-between gap-2 md:flex">
         {/* 左侧：快速新增实体/伏笔 + 选入要素 + 自动整理 */}
         <div
-          className="pointer-events-auto inline-flex flex-wrap items-center gap-1.5 rounded-[16px] px-2.5 py-1.5 backdrop-blur-md"
+          className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1 rounded-[16px] px-2 py-1.5 backdrop-blur-md lg:gap-1.5 lg:px-2.5"
           style={{
             backgroundColor: 'var(--bg-glass)',
             border: '1px solid var(--border-subtle)',
@@ -2092,14 +2092,18 @@ function WhiteboardCanvas() {
               <button
                 type="button"
                 onClick={() => setItemPickerOpen(true)}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium"
+                title={`选入要素 (${activeBoard.includedItemKeys.length})`}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium lg:px-2.5 lg:text-[12px]"
                 style={{
                   backgroundColor: 'var(--color-lore-bg)',
                   color: 'var(--color-lore)',
                 }}
               >
-                <ListChecks className="h-3.5 w-3.5" />
-                选入要素 ({activeBoard.includedItemKeys.length})
+                <ListChecks className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden lg:inline">选入要素</span>
+                <span className="tabular-nums">
+                  ({activeBoard.includedItemKeys.length})
+                </span>
               </button>
               <button
                 type="button"
@@ -2142,7 +2146,7 @@ function WhiteboardCanvas() {
                     ? '当前为本板独立连线：增删改关系不会污染设定集双链与其他白板（点击切回双链同步）'
                     : '点击开启本板独立连线：适合绘制不同阶段的人物关系图，不污染设定集双链'
                 }
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium transition-colors lg:px-2.5 lg:text-[12px]"
                 style={{
                   backgroundColor: isIsolatedBoard
                     ? 'var(--color-stage-bg)'
@@ -2156,11 +2160,16 @@ function WhiteboardCanvas() {
                 }}
               >
                 {isIsolatedBoard ? (
-                  <Unlink className="h-3 w-3" />
+                  <Unlink className="h-3 w-3 shrink-0" />
                 ) : (
-                  <Link2 className="h-3 w-3" />
+                  <Link2 className="h-3 w-3 shrink-0" />
                 )}
-                {isIsolatedBoard ? '本板独立连线' : '双链同步'}
+                <span className="hidden xl:inline">
+                  {isIsolatedBoard ? '本板独立连线' : '双链同步'}
+                </span>
+                <span className="xl:hidden">
+                  {isIsolatedBoard ? '独立线' : '双链'}
+                </span>
               </button>
               <button
                 type="button"
@@ -2204,11 +2213,11 @@ function WhiteboardCanvas() {
                   }
                 }}
                 title="复制当前白板为独立关系副本（适合做后续阶段的人物关系演变图）"
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium hover:bg-[var(--bg-subtle)]"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium hover:bg-[var(--bg-subtle)] lg:px-2.5 lg:text-[12px]"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                <Copy className="h-3 w-3" />
-                复制白板
+                <Copy className="h-3 w-3 shrink-0" />
+                <span className="hidden xl:inline">复制白板</span>
               </button>
               <span
                 className="mx-0.5 h-4 w-[1px]"
@@ -2247,15 +2256,16 @@ function WhiteboardCanvas() {
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => void handleAutoArrange()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[12px] font-medium transition-colors"
+            title="自动整理布局"
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium transition-colors lg:px-3 lg:text-[12px]"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               border: '1px solid var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
-            <Wand2 className="h-3 w-3" />
-            ✦ 自动整理
+            <Wand2 className="h-3 w-3 shrink-0" />
+            <span className="hidden lg:inline">自动整理</span>
           </motion.button>
 
           <button

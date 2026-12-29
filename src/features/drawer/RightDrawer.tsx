@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
+  ChevronDown,
   Crosshair,
   GripVertical,
   MapPin,
@@ -1163,118 +1164,138 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                           </div>
                         </div>
 
-                        {/* 原句摘录（精简模式下默认收起，点击可展开） */}
-                        {showDrawerCardContent ||
-                        isEditing ||
-                        expandedCompactIds[`fs:${fs.id}`] ? (
-                          <p
-                            className="font-serif-literary m-0 mb-2 rounded-[6px] px-2.5 py-1.5 text-[12px] leading-relaxed"
-                            style={{
-                              backgroundColor: 'var(--bg-surface)',
-                              borderLeft: `2.5px solid ${statusInfo.color}`,
-                              color: 'var(--text-secondary)',
-                            }}
-                          >
-                            “{fs.excerpt}”
-                          </p>
-                        ) : (
+                        {/* 精简模式折叠开关提示（带丝滑旋转箭头） */}
+                        {!showDrawerCardContent && !isEditing ? (
                           <button
                             type="button"
                             onClick={() => toggleCompactCard(`fs:${fs.id}`)}
-                            className="mb-1.5 block w-full cursor-pointer truncate text-left text-[11px] hover:underline"
+                            className="mb-1 flex w-full cursor-pointer items-center justify-between gap-1 text-left text-[11px] transition-colors hover:opacity-85"
                             style={{ color: 'var(--text-muted)' }}
                           >
-                            点击展开摘录与详情…
+                            <span className="truncate">
+                              {expandedCompactIds[`fs:${fs.id}`]
+                                ? '收起摘录与详情'
+                                : '展开摘录与详情'}
+                            </span>
+                            <ChevronDown
+                              className="h-3.5 w-3.5 shrink-0 transition-transform duration-200"
+                              style={{
+                                transform: expandedCompactIds[`fs:${fs.id}`]
+                                  ? 'rotate(180deg)'
+                                  : 'rotate(0deg)',
+                              }}
+                            />
                           </button>
-                        )}
+                        ) : null}
 
-                        {isEditing ? (
-                          <div className="mb-2 flex flex-col gap-1.5">
-                            <input
-                              type="text"
-                              value={editFsTitle}
-                              onChange={(e) => setEditFsTitle(e.target.value)}
-                              className="w-full rounded-lg px-2 py-1 text-[12px] outline-none"
-                              style={{
-                                backgroundColor: 'var(--bg-surface)',
-                                border: '1px solid var(--border-strong)',
-                                color: 'var(--text-primary)',
-                              }}
-                            />
-                            <textarea
-                              rows={2}
-                              value={editFsNote}
-                              onChange={(e) => setEditFsNote(e.target.value)}
-                              placeholder="添加伏笔回收思路…"
-                              className="w-full resize-none rounded-lg px-2 py-1 text-[12px] outline-none"
-                              style={{
-                                backgroundColor: 'var(--bg-surface)',
-                                border: '1px solid var(--border-strong)',
-                                color: 'var(--text-primary)',
-                              }}
-                            />
-                            <div className="flex justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setEditingFsId(null)}
-                                className="cursor-pointer px-2 py-0.5 text-[11px]"
+                        {/* 原句摘录 + 备注 + 埋设回收章节（丝滑手风琴开合动效） */}
+                        <AnimatePresence initial={false}>
+                          {showDrawerCardContent ||
+                          isEditing ||
+                          expandedCompactIds[`fs:${fs.id}`] ? (
+                            <motion.div
+                              key={`fs-body-${fs.id}`}
+                              initial={{ height: 0, opacity: 0, y: -4 }}
+                              animate={{ height: 'auto', opacity: 1, y: 0 }}
+                              exit={{ height: 0, opacity: 0, y: -4 }}
+                              transition={{ duration: 0.22, ease: EASE_INK }}
+                              className="overflow-hidden"
+                            >
+                              <p
+                                className="font-serif-literary m-0 mb-2 rounded-[6px] px-2.5 py-1.5 text-[12px] leading-relaxed"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface)',
+                                  borderLeft: `2.5px solid ${statusInfo.color}`,
+                                  color: 'var(--text-secondary)',
+                                }}
+                              >
+                                “{fs.excerpt}”
+                              </p>
+
+                              {isEditing ? (
+                                <div className="mb-2 flex flex-col gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={editFsTitle}
+                                    onChange={(e) => setEditFsTitle(e.target.value)}
+                                    className="w-full rounded-lg px-2 py-1 text-[12px] outline-none"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      border: '1px solid var(--border-strong)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    value={editFsNote}
+                                    onChange={(e) => setEditFsNote(e.target.value)}
+                                    placeholder="添加伏笔回收思路…"
+                                    className="w-full resize-none rounded-lg px-2 py-1 text-[12px] outline-none"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      border: '1px solid var(--border-strong)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  />
+                                  <div className="flex justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingFsId(null)}
+                                      className="cursor-pointer px-2 py-0.5 text-[11px]"
+                                      style={{ color: 'var(--text-muted)' }}
+                                    >
+                                      取消
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleSaveFsEdit(fs.id)}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-0.5 text-[11px] font-medium"
+                                      style={{
+                                        backgroundColor: 'var(--text-primary)',
+                                        color: 'var(--bg-surface)',
+                                      }}
+                                    >
+                                      <Check className="h-3 w-3" />
+                                      保存
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : fs.note ? (
+                                <p
+                                  className="m-0 mb-2 text-[12px] leading-relaxed"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {fs.note}
+                                </p>
+                              ) : null}
+
+                              <div
+                                className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[11px]"
                                 style={{ color: 'var(--text-muted)' }}
                               >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveFsEdit(fs.id)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-0.5 text-[11px] font-medium"
-                                style={{
-                                  backgroundColor: 'var(--text-primary)',
-                                  color: 'var(--bg-surface)',
-                                }}
-                              >
-                                <Check className="h-3 w-3" />
-                                保存
-                              </button>
-                            </div>
-                          </div>
-                        ) : fs.note &&
-                          (showDrawerCardContent ||
-                            expandedCompactIds[`fs:${fs.id}`]) ? (
-                          <p
-                            className="m-0 mb-2 text-[12px] leading-relaxed"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {fs.note}
-                          </p>
-                        ) : null}
-
-                        {/* 埋设/回收章节徽标 */}
-                        {showDrawerCardContent ||
-                        expandedCompactIds[`fs:${fs.id}`] ? (
-                          <div
-                            className="mb-2.5 flex flex-wrap items-center gap-1.5 text-[11px]"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {plantedCh ? (
-                              <span
-                                className="rounded-md px-1.5 py-0.5"
-                                style={{ backgroundColor: 'var(--bg-subtle)' }}
-                              >
-                                埋设：{plantedCh.title}
-                              </span>
-                            ) : null}
-                            {resolvedCh && fs.status === 'resolved' ? (
-                              <span
-                                className="rounded-md px-1.5 py-0.5"
-                                style={{
-                                  backgroundColor: 'var(--color-resolved-bg)',
-                                  color: 'var(--color-resolved)',
-                                }}
-                              >
-                                回收：{resolvedCh.title}
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : null}
+                                {plantedCh ? (
+                                  <span
+                                    className="rounded-md px-1.5 py-0.5"
+                                    style={{ backgroundColor: 'var(--bg-subtle)' }}
+                                  >
+                                    埋设：{plantedCh.title}
+                                  </span>
+                                ) : null}
+                                {resolvedCh && fs.status === 'resolved' ? (
+                                  <span
+                                    className="rounded-md px-1.5 py-0.5"
+                                    style={{
+                                      backgroundColor: 'var(--color-resolved-bg)',
+                                      color: 'var(--color-resolved)',
+                                    }}
+                                  >
+                                    回收：{resolvedCh.title}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </motion.div>
+                          ) : null}
+                        </AnimatePresence>
 
                         {/* 一键三态状态机切换条 */}
                         <div
@@ -1495,7 +1516,8 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               void deleteEntity(entity.id);
                               showToast(`已移除「${entity.name}」`);
                             }}
@@ -1505,6 +1527,20 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
+                          {!showDrawerCardContent && !isEditing ? (
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex h-5 w-5 items-center justify-center transition-transform duration-200"
+                              style={{
+                                color: 'var(--text-muted)',
+                                transform: expandedCompactIds[`ent:${entity.id}`]
+                                  ? 'rotate(180deg)'
+                                  : 'rotate(0deg)',
+                              }}
+                            >
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </span>
+                          ) : null}
                         </div>
                       </div>
 
@@ -1567,49 +1603,60 @@ export function RightDrawer({ onBeforeSwitchChapter }: RightDrawerProps) {
                             </button>
                           </div>
                         </div>
-                      ) : showDrawerCardContent ||
-                        expandedCompactIds[`ent:${entity.id}`] ? (
-                        <>
-                          {entity.detailsMd ? (
-                            <p
-                              className="m-0 mt-1.5 text-[12px] leading-relaxed"
-                              style={{ color: 'var(--text-secondary)' }}
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {showDrawerCardContent ||
+                          expandedCompactIds[`ent:${entity.id}`] ? (
+                            <motion.div
+                              key={`ent-body-${entity.id}`}
+                              initial={{ height: 0, opacity: 0, y: -4 }}
+                              animate={{ height: 'auto', opacity: 1, y: 0 }}
+                              exit={{ height: 0, opacity: 0, y: -4 }}
+                              transition={{ duration: 0.22, ease: EASE_INK }}
+                              className="overflow-hidden"
                             >
-                              {entity.detailsMd}
-                            </p>
-                          ) : null}
+                              {entity.detailsMd ? (
+                                <p
+                                  className="m-0 mt-1.5 text-[12px] leading-relaxed"
+                                  style={{ color: 'var(--text-secondary)' }}
+                                >
+                                  {entity.detailsMd}
+                                </p>
+                              ) : null}
 
-                          {entity.aliases.length > 0 ||
-                          entity.tags.length > 0 ? (
-                            <div className="mt-2 flex flex-wrap gap-1">
-                              {entity.aliases.map((alias) => (
-                                <span
-                                  key={`alias-${alias}`}
-                                  className="rounded-full px-2 py-0.5 text-[11px]"
-                                  style={{
-                                    backgroundColor: 'var(--bg-subtle)',
-                                    color: 'var(--text-muted)',
-                                  }}
-                                >
-                                  别名：{alias}
-                                </span>
-                              ))}
-                              {entity.tags.map((tag) => (
-                                <span
-                                  key={`tag-${tag}`}
-                                  className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                                  style={{
-                                    backgroundColor: meta.bg,
-                                    color: meta.color,
-                                  }}
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
+                              {entity.aliases.length > 0 ||
+                              entity.tags.length > 0 ? (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  {entity.aliases.map((alias) => (
+                                    <span
+                                      key={`alias-${alias}`}
+                                      className="rounded-full px-2 py-0.5 text-[11px]"
+                                      style={{
+                                        backgroundColor: 'var(--bg-subtle)',
+                                        color: 'var(--text-muted)',
+                                      }}
+                                    >
+                                      别名：{alias}
+                                    </span>
+                                  ))}
+                                  {entity.tags.map((tag) => (
+                                    <span
+                                      key={`tag-${tag}`}
+                                      className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                      style={{
+                                        backgroundColor: meta.bg,
+                                        color: meta.color,
+                                      }}
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </motion.div>
                           ) : null}
-                        </>
-                      ) : null}
+                        </AnimatePresence>
+                      )}
                     </motion.div>
                     </div>
                   );

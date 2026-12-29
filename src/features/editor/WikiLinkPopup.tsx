@@ -47,7 +47,7 @@ export function WikiLinkPopup({
           >
             <span className="inline-flex items-center gap-1">
               <Link2 className="h-3 w-3" style={{ color: 'var(--color-lore)' }} />
-              <span>双向词条引用 [[...]]</span>
+              <span>词条超链接联想</span>
             </span>
             <span>↑↓ · Enter 插入</span>
           </div>
@@ -121,7 +121,7 @@ export function WikiLinkPopup({
                         className="truncate text-[13px] font-medium"
                         style={{ color: 'var(--text-primary)' }}
                       >
-                        [[{item.label}]]
+                        {item.label}
                       </div>
                       {item.subtitle ? (
                         <div

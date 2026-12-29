@@ -24,10 +24,10 @@ export interface ResolvedWikiReference {
   targetLabel: string;
 }
 
-const RAW_WIKILINK_RE = /\[\[([^\[\]\n]{1,48})\]\]/g;
+const RAW_WIKILINK_RE = /(?:\[\[|【【|\[【|【\[)([^\[\]【】\n]{1,48})(?:\]\]|】】|】\]|\]】)/g;
 
 export function extractRawWikiLinkTerms(text: string): string[] {
-  if (!text || !text.includes('[[')) return [];
+  if (!text || (!text.includes('[') && !text.includes('【'))) return [];
   const results: string[] = [];
   RAW_WIKILINK_RE.lastIndex = 0;
   let match: RegExpExecArray | null = RAW_WIKILINK_RE.exec(text);

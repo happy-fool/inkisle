@@ -207,3 +207,26 @@ export function getThemeOption(id: ThemeId): ThemeOption {
     THEME_OPTIONS.find((opt) => opt.id === id) ?? THEME_OPTIONS[0]!
   );
 }
+
+/** 白板精调色板（莫兰迪文艺色 + Gruvbox 复古色 + 墨韵对比色，供自定义颜色弹窗直接点选） */
+export const WHITEBOARD_CURATED_SWATCHES: ReadonlyArray<{
+  label: string;
+  hex: string;
+}> = [
+  { label: '松烟墨', hex: '#2B2B2E' },
+  { label: '宣纸白', hex: '#F3EFE6' },
+  { label: '朱砂红', hex: '#CC4B37' },
+  { label: '绯茶粉', hex: '#D3869B' },
+  { label: '琥珀橙', hex: '#D67A34' },
+  { label: '鎏金黄', hex: '#D79921' },
+  { label: '苔藓绿', hex: '#8FA34B' },
+  { label: '青瓷绿', hex: '#5D8E7A' },
+  { label: '苍水青', hex: '#458588' },
+  { label: '雾霭蓝', hex: '#5A84AE' },
+  { label: '靛青蓝', hex: '#3B5998' },
+  { label: '烟霞紫', hex: '#8F6FA8' },
+  { label: '绛紫檀', hex: '#A8557A' },
+  { label: '赭石棕', hex: '#9C6B4E' },
+  { label: '暖灰褐', hex: '#8C8275' },
+  { label: '冷石墨', hex: '#636B78' },
+];

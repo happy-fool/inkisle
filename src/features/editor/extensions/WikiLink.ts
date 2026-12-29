@@ -83,7 +83,7 @@ export const WikiLink = Node.create({
       'span',
       mergeAttributes(HTMLAttributes, {
         class: `ink-wikilink ink-wikilink--${variant}`,
-        title: `点击跳转：${label}`,
+        title: `Ctrl + 左键跳转：${label}`,
         contenteditable: 'false',
       }),
       label,

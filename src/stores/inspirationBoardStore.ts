@@ -137,6 +137,23 @@ export type ArrowRoutingMode = 'straight' | 'curved' | 'elbow';
 
 export type MindMapLayoutDir = 'right' | 'both' | 'down';
 
+export type MindMapNodeStyle = 'card' | 'filled' | 'underline';
+
+export type MindMapBranchLineStyle = 'curve' | 'ortho';
+
+export type ArrowSnapTargetKind =
+  | 'card'
+  | 'shape'
+  | 'mindmap'
+  | 'text'
+  | 'stamp';
+
+export interface ArrowSnapBinding {
+  targetKind: ArrowSnapTargetKind;
+  targetId: string;
+  side: AnchorSide;
+}
+
 export interface InspirationArrow {
   id: string;
   x1: number;
@@ -154,6 +171,9 @@ export interface InspirationArrow {
   curveOffset?: { dx: number; dy: number };
   /** 箭头头部尺寸（像素，独立于线条粗细调节） */
   headSize?: number;
+  /** 起点/终点吸附绑定到画布要素（移动目标要素时箭头自动联动跟随） */
+  startBinding?: ArrowSnapBinding | null;
+  endBinding?: ArrowSnapBinding | null;
   label?: string;
 }
 
@@ -171,7 +191,12 @@ export interface InspirationMindMapNode {
   customColor?: string;
   fontSize?: number;
   textColor?: string;
+  bold?: boolean;
+  icon?: string;
+  note?: string;
+  nodeStyle?: MindMapNodeStyle;
   layoutDir?: MindMapLayoutDir;
+  branchLineStyle?: MindMapBranchLineStyle;
 }
 
 export interface InspirationText {
@@ -415,6 +440,11 @@ interface InspirationBoardState {
   batchMoveMindMapNodes: (
     scopeKey: string,
     moves: Array<{ id: string; x: number; y: number }>,
+  ) => void;
+  reorderMindMapSibling: (
+    scopeKey: string,
+    nodeId: string,
+    delta: -1 | 1,
   ) => void;
   batchTranslate: (scopeKey: string, payload: BatchTranslatePayload) => void;
 
@@ -781,6 +811,32 @@ export const useInspirationBoardStore = create<InspirationBoardState>()(
         }
       });
       scheduleInspirationPersist(get().byScopeKey);
+    },
+
+    reorderMindMapSibling: (scopeKey, nodeId, delta) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const list = board.mindMaps!;
+        const target = list.find((m) => m.id === nodeId);
+        if (!target || !target.parentId) return;
+        const siblingIndices: number[] = [];
+        list.forEach((m, idx) => {
+          if (m.parentId === target.parentId) siblingIndices.push(idx);
+        });
+        const posInSibs = siblingIndices.findIndex(
+          (idx) => list[idx]!.id === nodeId,
+        );
+        const swapPos = posInSibs + delta;
+        if (posInSibs < 0 || swapPos < 0 || swapPos >= siblingIndices.length) {
+          return;
+        }
+        const iA = siblingIndices[posInSibs]!;
+        const iB = siblingIndices[swapPos]!;
+        const tmp = list[iA]!;
+        list[iA] = list[iB]!;
+        list[iB] = tmp;
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
     },
 
     batchTranslate: (scopeKey, payload) => {

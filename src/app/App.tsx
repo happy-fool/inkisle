@@ -13,6 +13,7 @@ import { ImmersiveEditor } from '@/features/editor/ImmersiveEditor';
 import { isTauriRuntime } from '@/lib/device';
 import { EASE_INK } from '@/lib/motion';
 import { useBoardStageStore } from '@/stores/boardStageStore';
+import { useBoardStylePresetStore } from '@/stores/boardStylePresetStore';
 import { useBookStore } from '@/stores/bookStore';
 import { useCodexMetaStore } from '@/stores/codexMetaStore';
 import { useEntityLinkStore } from '@/stores/entityLinkStore';
@@ -262,6 +263,7 @@ export function App() {
         useMultiMapStore.getState().hydrateFromSqlite(),
         useMapDrawingStore.getState().hydrateFromSqlite(),
         useInspirationBoardStore.getState().hydrateFromSqlite(),
+        useBoardStylePresetStore.getState().hydrateFromSqlite(),
         useSnapshotPolicyStore.getState().hydrateFromSqlite(),
       ]);
       // 分批预热，避开首屏后用户开始输入时同时解析四套视图。

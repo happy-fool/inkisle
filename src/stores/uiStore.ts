@@ -346,6 +346,10 @@ export const useUiStore = create<UiState>()(
     setActiveMode: (mode) => {
       set((state) => {
         state.activeMode = mode;
+        // 打开设定集时默认收起右侧关联抽屉，释放完整精编空间
+        if (mode === 'codex') {
+          state.rightDrawerOpen = false;
+        }
       });
     },
 

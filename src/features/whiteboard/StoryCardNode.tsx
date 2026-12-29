@@ -267,18 +267,22 @@ function StoryCardNodeComponent({
         backgroundColor: 'var(--bg-surface)',
         border: isResizing
           ? '1px solid transparent'
-          : selected || data.isFocused
-            ? '1.5px solid var(--text-primary)'
-            : data.isNeighbor
-              ? `1.5px solid ${accentColor}`
-              : '1px solid var(--border-subtle)',
+          : selected
+            ? '2px solid var(--color-stage)'
+            : data.isFocused
+              ? '2px solid var(--text-primary)'
+              : data.isNeighbor
+                ? `1.5px solid ${accentColor}`
+                : '1px solid var(--border-subtle)',
         boxShadow: isResizing
           ? 'none'
-          : selected || data.isFocused
-            ? 'var(--shadow-lg)'
-            : data.isNeighbor
-              ? 'var(--shadow-md)'
-              : 'var(--shadow-sm)',
+          : selected
+            ? '0 0 0 3.5px color-mix(in srgb, var(--color-stage) 24%, transparent), var(--shadow-lg)'
+            : data.isFocused
+              ? '0 0 0 3px color-mix(in srgb, var(--text-primary) 16%, transparent), var(--shadow-lg)'
+              : data.isNeighbor
+                ? 'var(--shadow-md)'
+                : 'var(--shadow-sm)',
         opacity: data.isDimmed ? 0.18 : 1,
         transform: resizeSettling ? 'scale(0.994)' : undefined,
       }}

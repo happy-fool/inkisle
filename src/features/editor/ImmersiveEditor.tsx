@@ -27,10 +27,6 @@ import {
   type WikiLinkPopupState,
 } from '@/features/editor/WikiLinkPopup';
 import { MicroOutlineCard } from '@/features/editor/MicroOutlineCard';
-import {
-  SelectionForeshadowBubble,
-  type SelectionBubblePosition,
-} from '@/features/editor/SelectionForeshadowBubble';
 import { createId } from '@/lib/device';
 import {
   buildWikiLinkCandidates,
@@ -52,8 +48,9 @@ interface ImmersiveEditorProps {
 
 const LOCAL_SYNC_DEBOUNCE_MS = 260;
 const MENTION_TRIGGER_REGEX = /(?:^|[\s，。！？、；：“”‘’（）()「」])([@#])([^\s@#]{0,16})$/;
-const WIKI_TRIGGER_REGEX = /\[\[([^\[\]\n]{0,24})$/;
-const WIKI_CLOSED_REGEX = /\[\[([^\[\]\n]{1,32})\]\]$/;
+const WIKI_TRIGGER_REGEX = /(?:\[\[|【【|\[【|【\[)([^\[\]【】\n]{0,24})$/;
+const WIKI_CLOSED_REGEX =
+  /(?:\[\[|【【|\[【|【\[)([^\[\]【】\n]{1,32})(?:\]\]|】】|】\]|\]】)$/;
 
 const HIGHLIGHT_STYLE_OPTIONS: ReadonlyArray<{
   id: InlineHighlightStyle;
@@ -131,8 +128,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
 
   const [titleFocused, setTitleFocused] = useState(false);
   const [highlightMenuOpen, setHighlightMenuOpen] = useState(false);
-  const [selectionBubble, setSelectionBubble] =
-    useState<SelectionBubblePosition | null>(null);
   const [mentionState, setMentionState] = useState<MentionPopupState | null>(
     null,
   );
@@ -475,42 +470,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
     }));
   }, []);
 
-  const evaluateSelectionBubble = useCallback((currentEditor: Editor) => {
-    if (isComposingRef.current) {
-      setSelectionBubble(null);
-      return;
-    }
-
-    const { from, to, empty } = currentEditor.state.selection;
-    if (empty || to - from < 2) {
-      setSelectionBubble(null);
-      return;
-    }
-
-    const selectedText = currentEditor.state.doc
-      .textBetween(from, to, ' ')
-      .trim();
-    if (selectedText.length < 2) {
-      setSelectionBubble(null);
-      return;
-    }
-
-    const startCoords = currentEditor.view.coordsAtPos(from);
-    const endCoords = currentEditor.view.coordsAtPos(to);
-    const centerX = (startCoords.left + endCoords.left) / 2;
-    const clampedLeft = Math.max(
-      84,
-      Math.min(window.innerWidth - 84, centerX),
-    );
-    const top = Math.max(66, Math.min(startCoords.top, endCoords.top) - 46);
-
-    setSelectionBubble({
-      top,
-      left: clampedLeft,
-      text: selectedText,
-    });
-  }, []);
-
   useEffect(() => {
     onRegisterFlush(flushPendingSave);
   }, [flushPendingSave, onRegisterFlush]);
@@ -666,13 +625,11 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
       centerCursorIfTypewriter(currentEditor);
     },
     onSelectionUpdate: ({ editor: currentEditor }) => {
-      evaluateSelectionBubble(currentEditor);
       evaluateMentionTrigger(currentEditor);
       centerCursorIfTypewriter(currentEditor);
     },
     onBlur: () => {
       setTimeout(() => {
-        setSelectionBubble(null);
         setMentionState(null);
         setWikiLinkState(null);
       }, 150);
@@ -696,7 +653,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
 
     const handleCompositionStart = () => {
       isComposingRef.current = true;
-      setSelectionBubble(null);
       setMentionState(null);
     };
 
@@ -729,7 +685,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
 
     loadedChapterKeyRef.current = loadKey;
     editor.commands.setContent(activeChapter.contentJson, false);
-    setSelectionBubble(null);
     setMentionState(null);
   }, [editor, activeChapter, externalRevision]);
 
@@ -827,7 +782,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
 
     const excerpt = (
       overrideText ??
-      selectionBubble?.text ??
       editor.state.doc.textBetween(from, to, ' ')
     ).trim();
     if (excerpt.length < 2) return;
@@ -842,8 +796,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
       .setForeshadowMark({ foreshadowId: fsId, status: 'planted' })
       .setTextSelection(to)
       .run();
-
-    setSelectionBubble(null);
 
     const updatedJson = editor.getJSON() as Record<string, unknown>;
     updateChapterLocal(activeChapter.id, {
@@ -874,7 +826,6 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
       ? ''
       : editor.state.doc.textBetween(from, to, '\n');
 
-    setSelectionBubble(null);
     setMentionState(null);
     setContextMenu({
       x: event.clientX,
@@ -955,6 +906,7 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
 
     const wikiEl = target.closest<HTMLElement>('[data-wikilink-id]');
     if (wikiEl) {
+      if (!event.ctrlKey && !event.metaKey) return;
       const targetId = wikiEl.getAttribute('data-wikilink-id') ?? '';
       const rawType = wikiEl.getAttribute('data-wikilink-type');
       const targetType: WikiLinkTargetType =
@@ -970,22 +922,8 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
         return;
       }
 
-      if (event.altKey) {
-        if (targetType === 'foreshadow') {
-          openDrawerAndFocus('foreshadow', targetId);
-        } else {
-          const kindAttr = wikiEl.getAttribute('data-wikilink-kind');
-          const kind: EntityKind =
-            kindAttr === 'location' || kindAttr === 'lore'
-              ? kindAttr
-              : 'character';
-          openDrawerAndFocus(kind, targetId);
-        }
-        return;
-      }
-
       jumpToCodexItem(targetType, targetId);
-      showToast(`已跳转至词条「${label}」（按 Alt+点击可在右侧抽屉速览）`);
+      showToast(`已跳转至词条「${label}」`);
       return;
     }
 
@@ -1337,19 +1275,13 @@ export function ImmersiveEditor({ onRegisterFlush }: ImmersiveEditorProps) {
                 </button>
               </div>
               <span className="hidden sm:inline">
-                [[ 词条跳转 · 划词「✦ 伏笔」 · @ 角色 / # 设定 · Ctrl/⌘+F 搜索
+                右键选中文本可「✦ 标记伏笔」 · @ 角色 / # 设定 · Ctrl/⌘+F 搜索
               </span>
             </footer>
             )}
           </div>
         </motion.article>
       </div>
-
-      {/* 划词浮窗：✦ 标记为伏笔 */}
-      <SelectionForeshadowBubble
-        bubble={selectionBubble}
-        onMarkForeshadow={() => void handleMarkSelectionAsForeshadow()}
-      />
 
       {/* [[...]] 双向词条引用联想浮层 */}
       <WikiLinkPopup
