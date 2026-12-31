@@ -26,6 +26,20 @@ pub async fn write_export_file(path: String, content: String) -> Result<String, 
 }
 
 #[tauri::command]
+pub async fn write_export_binary(path: String, bytes: Vec<u8>) -> Result<String, String> {
+    file_io::run(move || {
+        let target = Path::new(&path);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建目标目录失败: {e}"))?;
+        }
+        file_io::write_atomic(target, &bytes)
+            .map_err(|e| format!("写入二进制导出文件失败: {e}"))?;
+        Ok(path)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn write_export_folder(
     dir_path: String,
     files: Vec<ExportFileEntry>,

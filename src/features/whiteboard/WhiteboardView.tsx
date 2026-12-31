@@ -17,6 +17,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import {
   Copy,
+  Download,
   ExternalLink,
   EyeOff,
   Filter,
@@ -34,6 +35,12 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import {
+  exportRelationBoardToPng,
+  type RelationExportEdge,
+  type RelationExportGroup,
+  type RelationExportNode,
+} from '@/features/whiteboard/boardExport';
 import { extractPlainTextFromTipTap } from '@/lib/wordCount';
 import { BoardItemPickerModal } from '@/features/whiteboard/BoardItemPickerModal';
 import {
@@ -2279,6 +2286,85 @@ function WhiteboardCanvas() {
             }}
           >
             <Maximize2 className="h-3 w-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const exportNodes: RelationExportNode[] = [];
+              const exportGroups: RelationExportGroup[] = [];
+              for (const fn of flowNodes) {
+                if (fn.type === 'groupFrame') {
+                  const gd = fn.data;
+                  exportGroups.push({
+                    x: fn.position.x,
+                    y: fn.position.y,
+                    width: Number(fn.style?.width ?? 360),
+                    height: Number(fn.style?.height ?? 240),
+                    title: gd.title,
+                    color: `var(--color-${gd.colorToken === 'ink' ? 'stage' : gd.colorToken})`,
+                    bg: `var(--color-${gd.colorToken === 'ink' ? 'stage' : gd.colorToken}-bg)`,
+                  });
+                } else {
+                  const sd = fn.data;
+                  const catAccent =
+                    sd.category === 'character'
+                      ? { label: '角色', color: 'var(--color-char)', bg: 'var(--color-char-bg)' }
+                      : sd.category === 'location'
+                        ? { label: '地点', color: 'var(--color-loc)', bg: 'var(--color-loc-bg)' }
+                        : sd.category === 'lore'
+                          ? { label: '设定', color: 'var(--color-lore)', bg: 'var(--color-lore-bg)' }
+                          : { label: '伏笔', color: 'var(--color-fs)', bg: 'var(--color-fs-bg)' };
+                  exportNodes.push({
+                    id: fn.id,
+                    x: fn.position.x,
+                    y: fn.position.y,
+                    width:
+                      fn.measured?.width ??
+                      Number(fn.style?.width ?? 244),
+                    height:
+                      fn.measured?.height ??
+                      Number(fn.style?.height ?? 168),
+                    badgeLabel: sd.customCategoryLabel || catAccent.label,
+                    accentColor: sd.customAccentColor || catAccent.color,
+                    accentBg: sd.customAccentBg || catAccent.bg,
+                    title: sd.title,
+                    subtitle: sd.subtitle,
+                    description: sd.description,
+                  });
+                }
+              }
+              const exportEdges: RelationExportEdge[] = flowEdges.map((e) => ({
+                sourceId: e.source,
+                targetId: e.target,
+                label: e.data?.label ?? '',
+                dashed: e.data?.lineStyle === 'dashed',
+              }));
+              void exportRelationBoardToPng({
+                boardName: activeBoard.name,
+                backgroundColor: resolvedBoardBg,
+                nodes: exportNodes,
+                edges: exportEdges,
+                groups: exportGroups,
+              })
+                .then((ok) => {
+                  if (ok) {
+                    showToast(`已导出关系白板高清图片「${activeBoard.name}.png」`);
+                  }
+                })
+                .catch((err) => {
+                  showToast(err instanceof Error ? err.message : '导出图片失败');
+                });
+            }}
+            title="导出当前关系白板为高清 PNG 图片"
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)] lg:px-2.5"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Download className="h-3 w-3 shrink-0" />
+            <span className="hidden lg:inline">导出图片</span>
           </button>
         </div>
 

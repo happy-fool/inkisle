@@ -146,12 +146,50 @@ export type ArrowSnapTargetKind =
   | 'shape'
   | 'mindmap'
   | 'text'
-  | 'stamp';
+  | 'stamp'
+  | 'image';
 
 export interface ArrowSnapBinding {
   targetKind: ArrowSnapTargetKind;
   targetId: string;
   side: AnchorSide;
+}
+
+export interface InspirationImage {
+  id: string;
+  src: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  naturalWidth: number;
+  naturalHeight: number;
+  caption?: string;
+  borderRadius?: number;
+  opacity?: number;
+}
+
+export type BraceTargetKind =
+  | 'mindmap'
+  | 'card'
+  | 'shape'
+  | 'text'
+  | 'stamp'
+  | 'image';
+
+export interface BraceTargetRef {
+  kind: BraceTargetKind;
+  id: string;
+}
+
+export interface InspirationBraceSummary {
+  id: string;
+  targetRefs: BraceTargetRef[];
+  side: 'right' | 'left';
+  label: string;
+  colorToken: InspirationColorToken;
+  customColor?: string;
+  fontSize?: number;
 }
 
 export interface InspirationArrow {
@@ -236,6 +274,8 @@ export interface InspirationBoardData {
   links: InspirationCardLink[];
   groups?: InspirationGroupFrame[];
   mindMaps?: InspirationMindMapNode[];
+  images?: InspirationImage[];
+  braces?: InspirationBraceSummary[];
   strokes: InspirationStroke[];
   shapes: InspirationShape[];
   arrows: InspirationArrow[];
@@ -248,6 +288,8 @@ export const EMPTY_INSPIRATION_BOARD: InspirationBoardData = {
   links: [],
   groups: [],
   mindMaps: [],
+  images: [],
+  braces: [],
   strokes: [],
   shapes: [],
   arrows: [],
@@ -292,6 +334,27 @@ export interface BatchTranslatePayload {
   texts: Array<{ id: string; x: number; y: number }>;
   stamps: Array<{ id: string; x: number; y: number }>;
   strokes: Array<{ id: string; points: Array<{ x: number; y: number }> }>;
+  images?: Array<{ id: string; x: number; y: number }>;
+  mindMaps?: Array<{ id: string; x: number; y: number }>;
+}
+
+export interface PasteBoardPayload {
+  cards: InspirationCard[];
+  shapes: InspirationShape[];
+  arrows: InspirationArrow[];
+  texts: InspirationText[];
+  stamps: InspirationStamp[];
+  strokes: InspirationStroke[];
+  images: InspirationImage[];
+  mindMaps: InspirationMindMapNode[];
+}
+
+const HISTORY_LIMIT = 40;
+const undoStacks = new Map<string, InspirationBoardData[]>();
+const redoStacks = new Map<string, InspirationBoardData[]>();
+
+function cloneBoardSnapshot(board: InspirationBoardData): InspirationBoardData {
+  return JSON.parse(JSON.stringify(board)) as InspirationBoardData;
 }
 
 export function makeInspirationScopeKey(bookId: string, boardId: string): string {
@@ -308,6 +371,8 @@ function ensureBoardData(
       links: [],
       groups: [],
       mindMaps: [],
+      images: [],
+      braces: [],
       strokes: [],
       shapes: [],
       arrows: [],
@@ -317,6 +382,12 @@ function ensureBoardData(
   }
   if (!map[scopeKey]!.mindMaps) {
     map[scopeKey]!.mindMaps = [];
+  }
+  if (!map[scopeKey]!.images) {
+    map[scopeKey]!.images = [];
+  }
+  if (!map[scopeKey]!.braces) {
+    map[scopeKey]!.braces = [];
   }
   return map[scopeKey]!;
 }
@@ -446,6 +517,35 @@ interface InspirationBoardState {
     nodeId: string,
     delta: -1 | 1,
   ) => void;
+  batchUpdateMindMapNodes: (
+    scopeKey: string,
+    nodeIds: string[],
+    patch: Partial<Omit<InspirationMindMapNode, 'id' | 'rootId' | 'parentId'>>,
+  ) => void;
+  addImage: (
+    scopeKey: string,
+    input: Omit<InspirationImage, 'id'>,
+  ) => InspirationImage;
+  updateImage: (
+    scopeKey: string,
+    imageId: string,
+    patch: Partial<Omit<InspirationImage, 'id'>>,
+  ) => void;
+  deleteImage: (scopeKey: string, imageId: string) => void;
+  addBrace: (
+    scopeKey: string,
+    input: Omit<InspirationBraceSummary, 'id'>,
+  ) => InspirationBraceSummary;
+  updateBrace: (
+    scopeKey: string,
+    braceId: string,
+    patch: Partial<Omit<InspirationBraceSummary, 'id'>>,
+  ) => void;
+  deleteBrace: (scopeKey: string, braceId: string) => void;
+  pasteElements: (scopeKey: string, payload: PasteBoardPayload) => void;
+  pushUndoSnapshot: (scopeKey: string) => void;
+  undo: (scopeKey: string) => boolean;
+  redo: (scopeKey: string) => boolean;
   batchTranslate: (scopeKey: string, payload: BatchTranslatePayload) => void;
 
   clearDrawings: (scopeKey: string) => void;
@@ -839,6 +939,138 @@ export const useInspirationBoardStore = create<InspirationBoardState>()(
       writeKv(STORAGE_KEY, get().byScopeKey);
     },
 
+    batchUpdateMindMapNodes: (scopeKey, nodeIds, patch) => {
+      if (nodeIds.length === 0) return;
+      const setIds = new Set(nodeIds);
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        for (const node of board.mindMaps!) {
+          if (setIds.has(node.id)) {
+            Object.assign(node, patch);
+          }
+        }
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    addImage: (scopeKey, input) => {
+      const created: InspirationImage = {
+        ...input,
+        id: createId('iimg'),
+      };
+      set((draft) => {
+        ensureBoardData(draft.byScopeKey, scopeKey).images!.push(created);
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+      return created;
+    },
+
+    updateImage: (scopeKey, imageId, patch) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const target = board.images?.find((img) => img.id === imageId);
+        if (target) Object.assign(target, patch);
+      });
+      scheduleInspirationPersist(get().byScopeKey);
+    },
+
+    deleteImage: (scopeKey, imageId) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        if (board.images) {
+          board.images = board.images.filter((img) => img.id !== imageId);
+        }
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    addBrace: (scopeKey, input) => {
+      const created: InspirationBraceSummary = {
+        ...input,
+        id: createId('ibrace'),
+      };
+      set((draft) => {
+        ensureBoardData(draft.byScopeKey, scopeKey).braces!.push(created);
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+      return created;
+    },
+
+    updateBrace: (scopeKey, braceId, patch) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        const target = board.braces?.find((b) => b.id === braceId);
+        if (target) Object.assign(target, patch);
+      });
+      scheduleInspirationPersist(get().byScopeKey);
+    },
+
+    deleteBrace: (scopeKey, braceId) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        if (board.braces) {
+          board.braces = board.braces.filter((b) => b.id !== braceId);
+        }
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    pasteElements: (scopeKey, payload) => {
+      set((draft) => {
+        const board = ensureBoardData(draft.byScopeKey, scopeKey);
+        if (payload.cards.length > 0) board.cards.push(...payload.cards);
+        if (payload.shapes.length > 0) board.shapes.push(...payload.shapes);
+        if (payload.arrows.length > 0) board.arrows.push(...payload.arrows);
+        if (payload.texts.length > 0) board.texts.push(...payload.texts);
+        if (payload.stamps.length > 0) board.stamps.push(...payload.stamps);
+        if (payload.strokes.length > 0) board.strokes.push(...payload.strokes);
+        if (payload.images.length > 0) board.images!.push(...payload.images);
+        if (payload.mindMaps.length > 0) board.mindMaps!.push(...payload.mindMaps);
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+    },
+
+    pushUndoSnapshot: (scopeKey) => {
+      const cur = get().byScopeKey[scopeKey] ?? EMPTY_INSPIRATION_BOARD;
+      const stack = undoStacks.get(scopeKey) ?? [];
+      stack.push(cloneBoardSnapshot(cur));
+      if (stack.length > HISTORY_LIMIT) stack.shift();
+      undoStacks.set(scopeKey, stack);
+      redoStacks.set(scopeKey, []);
+    },
+
+    undo: (scopeKey) => {
+      const stack = undoStacks.get(scopeKey);
+      if (!stack || stack.length === 0) return false;
+      const prevSnap = stack.pop()!;
+      const cur = get().byScopeKey[scopeKey] ?? EMPTY_INSPIRATION_BOARD;
+      const rStack = redoStacks.get(scopeKey) ?? [];
+      rStack.push(cloneBoardSnapshot(cur));
+      if (rStack.length > HISTORY_LIMIT) rStack.shift();
+      redoStacks.set(scopeKey, rStack);
+      set((draft) => {
+        draft.byScopeKey[scopeKey] = prevSnap;
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+      return true;
+    },
+
+    redo: (scopeKey) => {
+      const rStack = redoStacks.get(scopeKey);
+      if (!rStack || rStack.length === 0) return false;
+      const nextSnap = rStack.pop()!;
+      const cur = get().byScopeKey[scopeKey] ?? EMPTY_INSPIRATION_BOARD;
+      const uStack = undoStacks.get(scopeKey) ?? [];
+      uStack.push(cloneBoardSnapshot(cur));
+      if (uStack.length > HISTORY_LIMIT) uStack.shift();
+      undoStacks.set(scopeKey, uStack);
+      set((draft) => {
+        draft.byScopeKey[scopeKey] = nextSnap;
+      });
+      writeKv(STORAGE_KEY, get().byScopeKey);
+      return true;
+    },
+
     batchTranslate: (scopeKey, payload) => {
       set((draft) => {
         const board = ensureBoardData(draft.byScopeKey, scopeKey);
@@ -890,6 +1122,24 @@ export const useInspirationBoardStore = create<InspirationBoardState>()(
           const target = board.strokes.find((item) => item.id === sk.id);
           if (target) {
             target.points = sk.points;
+          }
+        }
+        if (payload.images && board.images) {
+          for (const im of payload.images) {
+            const target = board.images.find((item) => item.id === im.id);
+            if (target) {
+              target.x = im.x;
+              target.y = im.y;
+            }
+          }
+        }
+        if (payload.mindMaps && board.mindMaps) {
+          for (const mm of payload.mindMaps) {
+            const target = board.mindMaps.find((item) => item.id === mm.id);
+            if (target) {
+              target.x = mm.x;
+              target.y = mm.y;
+            }
           }
         }
       });

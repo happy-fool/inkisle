@@ -53,6 +53,7 @@ pub fn run() {
             map_cmd::read_map_bg,
             map_cmd::delete_map_bg,
             export_cmd::write_export_file,
+            export_cmd::write_export_binary,
             export_cmd::write_export_folder,
             lan_sync::lan_sync_start,
             lan_sync::lan_sync_status,
